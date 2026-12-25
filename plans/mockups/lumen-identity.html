@@ -1,0 +1,4920 @@
+<!doctype html>
+<html lang="en" data-theme="night" data-density="compact">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Lumen identity mock</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:ital,wght@0,400;0,600;1,400&display=swap"
+    />
+    <style>
+      /* ───────── Tokens. lamp = where you are. act = what you can do / what is running. ───────── */
+      :root {
+        --ui: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+        --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+        --r: 10px;
+        --r2: 7px;
+        --row: 27px;
+        --code: 13px;
+        --lh: 21px;
+        --side: 272px;
+        --agent: 348px;
+        --dock: 226px;
+      }
+      [data-density='roomy'] {
+        --row: 33px;
+      }
+      [data-theme='night'] {
+        color-scheme: dark;
+        --canvas: #0e1014;
+        --sheet: #171a20;
+        --raise: #1f232b;
+        --over: #282d37;
+        --line: #2a2f3a;
+        --edge: #3a4150;
+        --ink: #dde1e9;
+        --soft: #b3bac7;
+        --mute: #8e96a6;
+        --lamp: #ffc94a;
+        --lamp-ink: #231a00;
+        --lamp-wash: #ffc94a17;
+        --lamp-text: #ffd265;
+        --act: #4f9dff;
+        --act-fill: #2476e0;
+        --act-ink: #fff;
+        --act-wash: #4f9dff1f;
+        --ok: #5fcf98;
+        --warn: #f0a95b;
+        --bad: #ff7d74;
+        --bad-fill: #c93c35;
+        --add: #5fcf981c;
+        --del: #ff7d741c;
+        --shadow: 0 10px 32px #0009;
+        --scrim: #07080bb0;
+        --k: #7fb4ff;
+        --t: #6fd3c4;
+        --f: #ffd88a;
+        --s: #a8d38d;
+        --n: #f3a680;
+        --m: #e79dc2;
+        --c: #7b8497;
+        --p: #9aa3b3;
+        --claude: #e2946b;
+        --codex: #58c9a8;
+      }
+      [data-theme='day'] {
+        color-scheme: light;
+        --canvas: #dfe3e8;
+        --sheet: #fff;
+        --raise: #f3f5f7;
+        --over: #e6e9ee;
+        --line: #dde1e7;
+        --edge: #bcc3ce;
+        --ink: #1a1f28;
+        --soft: #3e4654;
+        --mute: #5d6677;
+        --lamp: #f5b51b;
+        --lamp-ink: #231a00;
+        --lamp-wash: #ffc94a2e;
+        --lamp-text: #855a00;
+        --act: #0b63d1;
+        --act-fill: #0b63d1;
+        --act-ink: #fff;
+        --act-wash: #0b63d114;
+        --ok: #137a49;
+        --warn: #9c5700;
+        --bad: #c02b25;
+        --bad-fill: #c02b25;
+        --add: #1a9a5c1c;
+        --del: #d63b3417;
+        --shadow: 0 10px 30px #1a1f2830;
+        --scrim: #1a1f2866;
+        --k: #0b55b8;
+        --t: #08766a;
+        --f: #855800;
+        --s: #3c7420;
+        --n: #ad4514;
+        --m: #a82f72;
+        --c: #697284;
+        --p: #596273;
+        --claude: #a9532a;
+        --codex: #0f7a5e;
+      }
+      [data-theme='contrast'] {
+        color-scheme: dark;
+        --canvas: #000;
+        --sheet: #000;
+        --raise: #0c0c0c;
+        --over: #262626;
+        --line: #8a8a8a;
+        --edge: #fff;
+        --ink: #fff;
+        --soft: #fff;
+        --mute: #d6d6d6;
+        --lamp: #ffd84a;
+        --lamp-ink: #000;
+        --lamp-wash: #ffd84a33;
+        --lamp-text: #ffe27a;
+        --act: #7ec1ff;
+        --act-fill: #7ec1ff;
+        --act-ink: #000;
+        --act-wash: #7ec1ff33;
+        --ok: #73f0ae;
+        --warn: #ffbe70;
+        --bad: #ff9d96;
+        --bad-fill: #ff9d96;
+        --add: #73f0ae33;
+        --del: #ff9d9633;
+        --shadow: 0 0 0 1px #fff;
+        --scrim: #000c;
+        --k: #8fc4ff;
+        --t: #7df0df;
+        --f: #ffe08a;
+        --s: #bff09c;
+        --n: #ffb994;
+        --m: #ffaed6;
+        --c: #c0c0c0;
+        --p: #e8e8e8;
+        --claude: #ffb08a;
+        --codex: #7af0cc;
+      }
+
+      * {
+        box-sizing: border-box;
+        min-width: 0;
+        scrollbar-width: thin;
+        scrollbar-color: var(--edge) transparent;
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        background: var(--canvas);
+        color: var(--ink);
+        font: 13px/1.45 var(--ui);
+        overflow: hidden;
+        -webkit-font-smoothing: antialiased;
+      }
+      button,
+      input,
+      textarea,
+      select {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        background: none;
+        border: 0;
+        padding: 0;
+        cursor: pointer;
+        text-align: left;
+      }
+      button:disabled {
+        cursor: not-allowed;
+      }
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      svg.i {
+        width: 16px;
+        height: 16px;
+        flex: none;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.6;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      :focus-visible {
+        outline: 2px solid var(--lamp);
+        outline-offset: -1px;
+      }
+      ::selection {
+        background: color-mix(in srgb, var(--act) 38%, transparent);
+      }
+      .grow {
+        flex: 1;
+      }
+      .mono {
+        font-family: var(--mono);
+        font-size: 12px;
+      }
+      .mute {
+        color: var(--mute);
+      }
+      .cut {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .ok {
+        color: var(--ok);
+      }
+      .warn {
+        color: var(--warn);
+      }
+      .bad {
+        color: var(--bad);
+      }
+      kbd {
+        font: 500 11px var(--ui);
+        color: var(--mute);
+        background: var(--over);
+        border-radius: 4px;
+        padding: 1px 5px;
+        white-space: nowrap;
+      }
+
+      /* ───────── Controls ───────── */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        height: 28px;
+        padding: 0 11px;
+        border-radius: var(--r2);
+        background: var(--over);
+        font-weight: 500;
+        white-space: nowrap;
+        transition:
+          background 0.12s,
+          transform 0.08s;
+      }
+      .btn:hover:not(:disabled) {
+        background: color-mix(in srgb, var(--over), var(--ink) 11%);
+      }
+      .btn:active:not(:disabled),
+      .ib:active {
+        transform: translateY(1px);
+      }
+      .btn.pri {
+        background: var(--act-fill);
+        color: var(--act-ink);
+      }
+      .btn.pri:hover:not(:disabled) {
+        background: color-mix(in srgb, var(--act-fill), #fff 13%);
+      }
+      .btn.dng {
+        background: var(--bad-fill);
+        color: var(--act-ink);
+      }
+      .btn.bare {
+        background: none;
+        color: var(--soft);
+      }
+      .btn:disabled {
+        background: var(--raise);
+        color: var(--mute);
+      }
+      .ib {
+        display: inline-grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        border-radius: var(--r2);
+        color: var(--mute);
+        position: relative;
+        flex: none;
+        transition:
+          background 0.12s,
+          color 0.12s;
+      }
+      .ib:hover {
+        background: var(--over);
+        color: var(--ink);
+      }
+      .ib[aria-pressed='true'] {
+        background: var(--lamp-wash);
+        color: var(--lamp-text);
+      }
+      .in {
+        width: 100%;
+        height: 30px;
+        background: var(--raise);
+        border: 1px solid var(--line);
+        border-radius: var(--r2);
+        padding: 0 9px;
+        outline: 0;
+      }
+      .in:focus,
+      textarea.in:focus {
+        border-color: var(--lamp);
+        box-shadow: 0 0 0 3px var(--lamp-wash);
+      }
+      .in.err {
+        border-color: var(--bad);
+        box-shadow: none;
+      }
+      ::placeholder {
+        color: var(--mute);
+        opacity: 1;
+      }
+      .badge {
+        min-width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        padding: 0 5px;
+        background: var(--over);
+        color: var(--soft);
+        font-size: 11px;
+        font-weight: 600;
+        display: inline-grid;
+        place-items: center;
+      }
+      .ib .badge {
+        position: absolute;
+        top: -1px;
+        right: -2px;
+        background: var(--act-fill);
+        color: var(--act-ink);
+      }
+      .lampdot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--lamp);
+        box-shadow: 0 0 0 3px var(--lamp-wash);
+        flex: none;
+      }
+      .spin {
+        width: 13px;
+        height: 13px;
+        border-radius: 50%;
+        border: 2px solid var(--act-wash);
+        border-top-color: var(--act);
+        animation: sp 0.8s linear infinite;
+        flex: none;
+      }
+      @keyframes sp {
+        to {
+          transform: rotate(1turn);
+        }
+      }
+      .seg {
+        display: inline-flex;
+        background: var(--raise);
+        border-radius: var(--r2);
+        padding: 2px;
+        border: 1px solid var(--line);
+      }
+      .seg button {
+        padding: 3px 11px;
+        border-radius: 5px;
+        color: var(--mute);
+      }
+      .seg button[aria-pressed='true'] {
+        background: var(--over);
+        color: var(--ink);
+        font-weight: 500;
+      }
+
+      /* ───────── Frame ───────── */
+      #app {
+        height: 100%;
+        display: grid;
+        grid-template-rows: 46px minmax(0, 1fr) 30px;
+      }
+      #top {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(180px, 440px) minmax(0, 1fr);
+        align-items: center;
+        gap: 12px;
+        padding: 0 10px 0 14px;
+      }
+      #top > div {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      #top > div:last-child {
+        justify-content: flex-end;
+      }
+      .tl {
+        display: flex;
+        gap: 8px;
+        margin-right: 12px;
+        flex: none;
+      }
+      .tl i {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        height: 28px;
+        padding: 0 9px;
+        border-radius: var(--r2);
+        color: var(--soft);
+      }
+      .chip:hover {
+        background: var(--raise);
+      }
+      .chip b {
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .chip svg.i {
+        width: 14px;
+        height: 14px;
+        color: var(--mute);
+      }
+      .chip .go {
+        display: flex;
+      }
+      .chip .go svg.i {
+        color: var(--ok);
+        fill: var(--ok);
+      }
+      #omni {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        height: 30px;
+        padding: 0 9px;
+        background: var(--sheet);
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        color: var(--mute);
+        width: 100%;
+      }
+      #omni:hover {
+        border-color: var(--edge);
+        color: var(--soft);
+      }
+      #main {
+        display: flex;
+        padding: 0 6px;
+        position: relative;
+      }
+      .pane {
+        background: var(--sheet);
+        border: 1px solid var(--line);
+        border-radius: var(--r);
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        transition: border-color 0.15s;
+      }
+      .pane:focus-within {
+        border-color: color-mix(in srgb, var(--lamp) 48%, var(--line));
+      }
+      #side {
+        width: var(--side);
+        flex: none;
+      }
+      #agent {
+        width: var(--agent);
+        flex: none;
+      }
+      #mid {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        position: relative;
+      }
+      #ed {
+        flex: 1;
+        min-height: 90px;
+      }
+      #dock {
+        height: var(--dock);
+        flex: none;
+      }
+      .rz {
+        flex: none;
+        position: relative;
+        border-radius: 3px;
+        touch-action: none;
+      }
+      .rz.v {
+        width: 6px;
+        cursor: col-resize;
+      }
+      .rz.h {
+        height: 6px;
+        cursor: row-resize;
+      }
+      .rz::after {
+        content: '';
+        position: absolute;
+        border-radius: 2px;
+        background: var(--lamp);
+        opacity: 0;
+        transition: opacity 0.15s;
+      }
+      .rz.v::after {
+        inset: 12px 2px;
+      }
+      .rz.h::after {
+        inset: 2px 12px;
+      }
+      .rz:hover::after,
+      .rz.on::after,
+      .rz:focus-visible::after {
+        opacity: 1;
+      }
+      .rz:focus-visible {
+        outline: 0;
+      }
+      .no-side #side,
+      .no-side #rzS,
+      .no-agent #agent,
+      .no-agent #rzA,
+      .no-dock #dock,
+      .no-dock #rzD {
+        display: none;
+      }
+
+      /* ───────── Sidebar ───────── */
+      nav.sw {
+        display: flex;
+        gap: 2px;
+        padding: 7px 7px 0;
+        flex: none;
+      }
+      nav.sw button {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        height: 32px;
+        padding: 0 9px;
+        border-radius: var(--r2);
+        color: var(--mute);
+        position: relative;
+        font-weight: 500;
+      }
+      nav.sw button:hover {
+        background: var(--raise);
+        color: var(--ink);
+      }
+      nav.sw [aria-selected='true'] {
+        flex: 1;
+        color: var(--ink);
+        background: var(--raise);
+      }
+      nav.sw button:not([aria-selected='true']) .l {
+        display: none;
+      }
+      .lit[aria-selected='true']::after {
+        content: '';
+        position: absolute;
+        left: 50%;
+        bottom: 0;
+        width: 22px;
+        height: 2px;
+        margin-left: -11px;
+        border-radius: 2px;
+        background: var(--lamp);
+        animation: lit 0.22s ease-out;
+      }
+      @keyframes lit {
+        from {
+          width: 0;
+          margin-left: 0;
+          opacity: 0;
+        }
+      }
+      .ph {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 8px 8px 6px 12px;
+        flex: none;
+      }
+      .ph h2 {
+        font-size: 13px;
+        font-weight: 600;
+        flex: 1;
+      }
+      .body {
+        overflow: auto;
+        flex: 1;
+        padding: 0 7px 10px;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        width: 100%;
+        height: var(--row);
+        padding: 0 7px;
+        border-radius: 6px;
+        color: var(--soft);
+        position: relative;
+      }
+      .row:hover {
+        background: var(--raise);
+        color: var(--ink);
+      }
+      .row.sel {
+        background: var(--lamp-wash);
+        color: var(--ink);
+      }
+      .row.sel::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 7px;
+        bottom: 7px;
+        width: 3px;
+        border-radius: 2px;
+        background: var(--lamp);
+      }
+      .row .hv {
+        display: none;
+        margin-right: -4px;
+      }
+      .row:hover .hv,
+      .row:focus-within .hv {
+        display: inline-flex;
+      }
+      .row .hv .ib {
+        width: 22px;
+        height: 22px;
+      }
+      .dir {
+        color: var(--act);
+        fill: var(--act-wash);
+      }
+      .twist {
+        width: 12px !important;
+        height: 12px !important;
+        transition: transform 0.14s;
+        color: var(--mute);
+      }
+      .open > .twist {
+        transform: rotate(90deg);
+      }
+      .st {
+        font: 600 11px var(--mono);
+        width: 12px;
+        text-align: center;
+        flex: none;
+      }
+      .sub {
+        font-weight: 600;
+        font-size: 12px;
+        color: var(--mute);
+        padding: 12px 7px 5px;
+        display: flex;
+        gap: 6px;
+        align-items: center;
+      }
+      .fresh {
+        animation: fresh 1.6s ease-out;
+      }
+      @keyframes fresh {
+        0%,
+        30% {
+          background: var(--lamp-wash);
+          box-shadow: inset 0 0 0 1px var(--lamp);
+        }
+      }
+      .hint {
+        color: var(--mute);
+        font-size: 12px;
+        padding: 4px 7px;
+      }
+      .empty {
+        padding: 26px 16px;
+        text-align: center;
+        color: var(--mute);
+        display: grid;
+        gap: 8px;
+        justify-items: center;
+      }
+      .empty b {
+        color: var(--ink);
+        font-weight: 600;
+      }
+      .bar {
+        display: inline-flex;
+        gap: 1.5px;
+      }
+      .bar i {
+        width: 4px;
+        height: 9px;
+        border-radius: 1px;
+        background: var(--over);
+      }
+      .bar i.a {
+        background: var(--ok);
+      }
+      .bar i.d {
+        background: var(--bad);
+      }
+      .ck {
+        appearance: none;
+        width: 15px;
+        height: 15px;
+        margin: 0;
+        border: 1.5px solid var(--edge);
+        border-radius: 4px;
+        flex: none;
+        cursor: pointer;
+        display: grid;
+        place-items: center;
+      }
+      .ck:checked {
+        background: var(--act-fill);
+        border-color: var(--act-fill);
+      }
+      .ck:checked::after {
+        content: '';
+        width: 8px;
+        height: 4px;
+        border: solid var(--act-ink);
+        border-width: 0 0 2px 2px;
+        transform: rotate(-45deg) translate(1px, -1px);
+      }
+      mark {
+        background: color-mix(in srgb, var(--lamp) 34%, transparent);
+        color: inherit;
+        border-radius: 2px;
+      }
+      .hist {
+        position: relative;
+        padding-left: 22px;
+        height: auto;
+        min-height: 34px;
+        align-items: flex-start;
+        padding-top: 4px;
+        flex-direction: column;
+        gap: 0;
+      }
+      .hist::before {
+        content: '';
+        position: absolute;
+        left: 10px;
+        top: 0;
+        bottom: 0;
+        width: 1.5px;
+        background: var(--edge);
+      }
+      .hist::after {
+        content: '';
+        position: absolute;
+        left: 6.5px;
+        top: 10px;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--sheet);
+        border: 2px solid var(--mute);
+      }
+      .hist.up::after {
+        border-color: var(--lamp);
+        background: var(--lamp);
+      }
+      .hist > span {
+        width: 100%;
+      }
+
+      /* ───────── Editor ───────── */
+      #tabs {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        padding: 6px 6px 0;
+        flex: none;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .tab {
+        display: flex;
+        align-items: center;
+        height: 31px;
+        border-radius: var(--r2);
+        color: var(--mute);
+        position: relative;
+        flex: none;
+      }
+      .tab:hover {
+        background: var(--raise);
+      }
+      .tab.on {
+        background: var(--raise);
+        color: var(--ink);
+      }
+      .tab > button:first-child {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        height: 100%;
+        padding: 0 2px 0 10px;
+        border-radius: var(--r2);
+        max-width: 210px;
+      }
+      .tab.on::after {
+        content: '';
+        position: absolute;
+        left: 12px;
+        bottom: 0;
+        width: 22px;
+        height: 2px;
+        border-radius: 2px;
+        background: var(--lamp);
+        animation: lit2 0.22s ease-out;
+      }
+      @keyframes lit2 {
+        from {
+          width: 0;
+        }
+      }
+      .tab .x {
+        width: 22px;
+        height: 22px;
+        margin-right: 4px;
+        border-radius: 5px;
+        display: grid;
+        place-items: center;
+        color: var(--mute);
+      }
+      .tab .x:hover {
+        background: var(--over);
+        color: var(--ink);
+      }
+      .tab .x svg {
+        width: 12px;
+        height: 12px;
+      }
+      .tab .x .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--ink);
+      }
+      .tab .x:hover .dot,
+      .tab .x:not(:hover) .dot + svg {
+        display: none;
+      }
+      .tab .x .tick {
+        color: var(--ok);
+        animation: tick 1.1s ease-out forwards;
+      }
+      @keyframes tick {
+        0% {
+          transform: scale(0.2);
+        }
+        18% {
+          transform: scale(1.25);
+        }
+        28%,
+        80% {
+          transform: none;
+          opacity: 1;
+        }
+        100% {
+          opacity: 0;
+        }
+      }
+      #crumb {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        height: 34px;
+        padding: 0 8px 0 14px;
+        color: var(--mute);
+        flex: none;
+      }
+      #crumb .cut {
+        flex: 0 1 auto;
+      }
+      #crumb button.lnk:hover {
+        color: var(--ink);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      #view {
+        flex: 1;
+        overflow: hidden;
+        position: relative;
+        display: flex;
+      }
+      #code {
+        flex: 1;
+        overflow: auto;
+        position: relative;
+        font: var(--code) / var(--lh) var(--mono);
+        tab-size: 4;
+        font-variant-ligatures: none;
+      }
+      #sheet {
+        display: flex;
+        min-width: 100%;
+        width: max-content;
+        padding: 4px 0 40vh;
+      }
+      #gut {
+        position: sticky;
+        left: 0;
+        z-index: 3;
+        background: var(--sheet);
+        width: 58px;
+        flex: none;
+        text-align: right;
+        color: var(--mute);
+        user-select: none;
+      }
+      #gut div {
+        height: var(--lh);
+        padding-right: 18px;
+        position: relative;
+        opacity: 0.72;
+      }
+      #gut .cur {
+        color: var(--lamp-text);
+        opacity: 1;
+      }
+      #gut .add::after,
+      #gut .chg::after {
+        content: '';
+        position: absolute;
+        right: 6px;
+        top: 0;
+        bottom: 0;
+        width: 3px;
+        background: var(--ok);
+      }
+      #gut .chg::after {
+        background: var(--act);
+      }
+      #txt {
+        position: relative;
+        flex: 1;
+      }
+      #hl > div {
+        height: var(--lh);
+        white-space: pre;
+        padding-right: 60px;
+        transition: opacity 0.22s;
+        position: relative;
+      }
+      #hl .cur {
+        background: linear-gradient(90deg, var(--lamp-wash), transparent 75%);
+      }
+      .spot #hl > div:not(.in-spot) {
+        opacity: 0.28;
+      }
+      .spot #gut div:not(.in-spot) {
+        opacity: 0.25;
+      }
+      #ta {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        border: 0;
+        padding: 0;
+        margin: 0;
+        background: none;
+        color: transparent;
+        caret-color: var(--lamp);
+        resize: none;
+        outline: 0;
+        font: inherit;
+        white-space: pre;
+        overflow: hidden;
+        tab-size: 4;
+        z-index: 1;
+      }
+      .k {
+        color: var(--k);
+      }
+      .t {
+        color: var(--t);
+      }
+      .f {
+        color: var(--f);
+      }
+      .s {
+        color: var(--s);
+      }
+      .n {
+        color: var(--n);
+      }
+      .m {
+        color: var(--m);
+      }
+      .c {
+        color: var(--c);
+        font-style: italic;
+      }
+      .p {
+        color: var(--p);
+      }
+      .sq {
+        text-decoration: underline wavy var(--warn) 1px;
+        text-underline-offset: 3px;
+      }
+      .sq.e {
+        text-decoration-color: var(--bad);
+      }
+      .lens {
+        font: 12px var(--ui);
+        margin-left: 28px;
+        position: relative;
+        z-index: 2;
+        display: inline-flex;
+        gap: 8px;
+        align-items: center;
+        height: 18px;
+        vertical-align: middle;
+      }
+      .lens.d {
+        padding: 0 4px 0 9px;
+        border-radius: 9px;
+        background: color-mix(in srgb, var(--warn) 14%, transparent);
+        color: var(--warn);
+      }
+      .lens.d.e {
+        background: color-mix(in srgb, var(--bad) 14%, transparent);
+        color: var(--bad);
+      }
+      .lens button {
+        font-weight: 600;
+        padding: 0 7px;
+        border-radius: 7px;
+        color: var(--ink);
+        background: var(--over);
+      }
+      .lens.b {
+        color: var(--mute);
+        opacity: 0.75;
+        pointer-events: none;
+      }
+      #strip {
+        width: 12px;
+        flex: none;
+        position: relative;
+        border-left: 1px solid var(--line);
+        cursor: pointer;
+      }
+      #strip i {
+        position: absolute;
+        left: 2px;
+        right: 2px;
+        height: 3px;
+        border-radius: 1px;
+      }
+      #strip .vp {
+        left: 0;
+        right: 0;
+        background: color-mix(in srgb, var(--ink) 11%, transparent);
+        border-radius: 0;
+      }
+      #hint {
+        position: absolute;
+        z-index: 8;
+        background: var(--raise);
+        border: 1px solid var(--edge);
+        border-radius: var(--r2);
+        box-shadow: var(--shadow);
+        max-width: 380px;
+        font: 13px/1.45 var(--ui);
+      }
+      #hint pre {
+        margin: 0;
+        padding: 8px 11px;
+        font: 12px/1.5 var(--mono);
+        border-bottom: 1px solid var(--line);
+        white-space: pre-wrap;
+      }
+      #hint p {
+        padding: 8px 11px;
+        color: var(--soft);
+      }
+      #comp {
+        position: absolute;
+        z-index: 9;
+        width: 270px;
+        background: var(--raise);
+        border: 1px solid var(--edge);
+        border-radius: var(--r2);
+        box-shadow: var(--shadow);
+        padding: 4px;
+        font: 12.5px var(--mono);
+      }
+      #comp button {
+        display: flex;
+        gap: 8px;
+        width: 100%;
+        padding: 3px 7px;
+        border-radius: 5px;
+      }
+      #comp .on {
+        background: var(--act-wash);
+        box-shadow: inset 0 0 0 1px var(--act);
+      }
+      #comp span:last-child {
+        margin-left: auto;
+        font: 12px var(--ui);
+        color: var(--mute);
+      }
+      #find {
+        position: absolute;
+        top: 6px;
+        right: 22px;
+        z-index: 7;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        background: var(--raise);
+        border: 1px solid var(--edge);
+        border-radius: 9px;
+        padding: 5px;
+        box-shadow: var(--shadow);
+        width: min(340px, 90%);
+      }
+      #find .in {
+        height: 26px;
+      }
+      /* diff */
+      .diff {
+        font: 12.5px/20px var(--mono);
+        overflow: auto;
+        flex: 1;
+      }
+      .diff .g {
+        display: grid;
+        grid-template-columns: 44px minmax(0, 1fr) 44px minmax(0, 1fr);
+        min-width: 620px;
+      }
+      .diff .g.u {
+        grid-template-columns: 40px 40px minmax(0, 1fr);
+        min-width: 0;
+      }
+      .diff .g.t {
+        grid-template-columns: 38px max-content;
+        min-width: 100%;
+        width: max-content;
+      }
+      .diff .g.t > * {
+        white-space: pre;
+      }
+      .diff .g > * {
+        padding: 0 8px;
+        min-height: 18px;
+      }
+      .diff .g:not(.t) > * {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .diff .no {
+        text-align: right;
+        color: var(--mute);
+        user-select: none;
+      }
+      .diff .a {
+        background: var(--add);
+      }
+      .diff .d {
+        background: var(--del);
+      }
+      .diff .v {
+        background: repeating-linear-gradient(135deg, var(--raise) 0 4px, transparent 4px 8px);
+      }
+      .diff .skip {
+        grid-column: 1/-1;
+        font: 12px/26px var(--ui);
+        color: var(--mute);
+        background: var(--raise);
+        text-align: center;
+      }
+      /* welcome, settings */
+      .page {
+        flex: 1;
+        overflow: auto;
+        padding: clamp(20px, 4vw, 48px);
+      }
+      .page > div {
+        max-width: 760px;
+        margin: auto;
+      }
+      .hero {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        margin-bottom: 26px;
+      }
+      .hero h2 {
+        font-size: 26px;
+        line-height: 1.1;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+      .two {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+        gap: 22px 34px;
+      }
+      .two h3,
+      .set h3 {
+        font-size: 14px;
+        font-weight: 600;
+        margin: 0 0 6px;
+        padding: 0 7px;
+      }
+      .set {
+        border-top: 1px solid var(--line);
+        padding: 18px 0;
+      }
+      .set h3 {
+        padding: 0;
+      }
+      .opt {
+        display: flex;
+        gap: 18px;
+        align-items: center;
+        padding: 9px 0;
+        flex-wrap: wrap;
+      }
+      .opt > div:first-child {
+        flex: 1 1 240px;
+      }
+      .mod {
+        color: var(--lamp-text);
+        font-size: 12px;
+        margin-left: 8px;
+        font-weight: 500;
+      }
+      .themes {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+        margin: 8px 0 6px;
+      }
+      .themes button {
+        border: 1px solid var(--line);
+        border-radius: var(--r);
+        overflow: hidden;
+      }
+      .themes button[aria-pressed='true'] {
+        border-color: var(--lamp);
+        box-shadow: 0 0 0 1px var(--lamp);
+      }
+      .themes .pv {
+        height: 92px;
+        background: var(--canvas);
+        padding: 8px;
+        display: flex;
+        gap: 4px;
+      }
+      .themes .pv div {
+        background: var(--sheet);
+        border: 1px solid var(--line);
+        border-radius: 5px;
+        padding: 7px;
+        display: grid;
+        gap: 5px;
+        align-content: start;
+      }
+      .themes .pv i {
+        height: 4px;
+        border-radius: 2px;
+        display: block;
+      }
+      .themes .nm {
+        display: block;
+        padding: 7px 11px;
+        font-weight: 500;
+      }
+      .tog {
+        appearance: none;
+        width: 36px;
+        height: 20px;
+        border-radius: 10px;
+        background: var(--edge);
+        position: relative;
+        cursor: pointer;
+        transition: background 0.15s;
+        margin: 0;
+        flex: none;
+      }
+      .tog::after {
+        content: '';
+        position: absolute;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: #fff;
+        top: 3px;
+        left: 3px;
+        transition: left 0.15s;
+      }
+      .tog:checked {
+        background: var(--act-fill);
+      }
+      .tog:checked::after {
+        left: 19px;
+      }
+      input[type='range'] {
+        accent-color: var(--act);
+        width: 150px;
+      }
+
+      /* ───────── Dock ───────── */
+      #dtabs {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        padding: 5px 6px 0 8px;
+        flex: none;
+      }
+      #dtabs [role='tab'] {
+        display: flex;
+        gap: 7px;
+        align-items: center;
+        height: 29px;
+        padding: 0 10px;
+        border-radius: var(--r2);
+        color: var(--mute);
+        position: relative;
+        font-weight: 500;
+      }
+      #dtabs [role='tab']:hover {
+        color: var(--ink);
+      }
+      #dtabs [aria-selected='true'] {
+        color: var(--ink);
+      }
+      #dbody {
+        flex: 1;
+        overflow: auto;
+        padding: 8px 12px;
+      }
+      .term {
+        font: 12.5px/19px var(--mono);
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .term form {
+        display: flex;
+        gap: 8px;
+      }
+      .term input {
+        flex: 1;
+        background: none;
+        border: 0;
+        outline: 0;
+        font: inherit;
+        caret-color: var(--lamp);
+        padding: 0;
+      }
+      .block {
+        border-left: 2px solid var(--line);
+        padding: 0 0 0 10px;
+        margin-bottom: 8px;
+      }
+      .block.ok0 {
+        border-color: var(--ok);
+      }
+      .block.bad0 {
+        border-color: var(--bad);
+      }
+      .block.run {
+        border-color: var(--act);
+      }
+      .block > .h {
+        display: flex;
+        gap: 10px;
+      }
+      .block .h .tm {
+        margin-left: auto;
+        font: 12px var(--ui);
+        color: var(--mute);
+      }
+      .cells {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 3px;
+        margin: 9px 0 12px;
+      }
+      .cells i {
+        width: 9px;
+        height: 9px;
+        border-radius: 2px;
+        background: var(--over);
+      }
+      .cells .p1 {
+        background: var(--ok);
+      }
+      .cells .f1 {
+        background: var(--bad);
+        box-shadow: 0 0 0 2px var(--del);
+      }
+      .fail {
+        background: var(--del);
+        border-radius: var(--r2);
+        padding: 10px 12px;
+        display: grid;
+        gap: 7px;
+      }
+
+      /* ───────── Agents ───────── */
+      #asw {
+        display: flex;
+        gap: 2px;
+        padding: 7px;
+        border-bottom: 1px solid var(--line);
+        align-items: center;
+        flex: none;
+      }
+      #asw [role='tab'] {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 32px;
+        padding: 0 10px;
+        border-radius: var(--r2);
+        color: var(--mute);
+        font-weight: 500;
+        position: relative;
+      }
+      #asw [role='tab']:hover,
+      #asw [aria-selected='true'] {
+        background: var(--raise);
+        color: var(--ink);
+      }
+      .who {
+        width: 9px;
+        height: 9px;
+        border-radius: 3px;
+        flex: none;
+      }
+      #log {
+        flex: 1;
+        overflow: auto;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .me {
+        align-self: flex-end;
+        background: var(--over);
+        border-radius: 10px 10px 3px 10px;
+        padding: 7px 11px;
+        max-width: 88%;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .say {
+        color: var(--ink);
+        overflow-wrap: anywhere;
+      }
+      details.tools summary {
+        cursor: pointer;
+        color: var(--mute);
+        list-style: none;
+        display: flex;
+        gap: 7px;
+        align-items: center;
+      }
+      details.tools summary:hover {
+        color: var(--ink);
+      }
+      details.tools[open] .twist {
+        transform: rotate(90deg);
+      }
+      details.tools ul {
+        margin: 6px 0 0 5px;
+        padding: 0 0 0 14px;
+        border-left: 1.5px solid var(--line);
+        list-style: none;
+        display: grid;
+        gap: 3px;
+        color: var(--soft);
+      }
+      .card {
+        background: var(--raise);
+        border: 1px solid var(--line);
+        border-radius: var(--r);
+        overflow: hidden;
+        flex: none;
+      }
+      .card.ask {
+        border-color: color-mix(in srgb, var(--lamp) 60%, var(--line));
+      }
+      .card .hd {
+        display: flex;
+        gap: 9px;
+        align-items: center;
+        padding: 9px 12px;
+        font-weight: 600;
+      }
+      .card .hd small {
+        font-weight: 400;
+        color: var(--mute);
+        font-size: 12px;
+        margin-left: auto;
+        white-space: nowrap;
+      }
+      .card .hd small.ok {
+        color: var(--ok);
+      }
+      .card .ft {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 10px 12px;
+      }
+      .steps {
+        list-style: none;
+        margin: 0;
+        padding: 0 12px 4px;
+        display: grid;
+        gap: 7px;
+      }
+      .steps li {
+        display: grid;
+        grid-template-columns: 16px 1fr;
+        gap: 9px;
+        color: var(--soft);
+      }
+      .steps li > span:first-child {
+        height: 19px;
+        display: grid;
+        place-items: center;
+      }
+      .steps .o {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        border: 1.5px solid var(--edge);
+      }
+      .steps .done {
+        color: var(--mute);
+      }
+      .steps .now {
+        color: var(--ink);
+      }
+      .card .diff {
+        border-block: 1px solid var(--line);
+        background: var(--sheet);
+        max-height: 190px;
+        font-size: 12px;
+        line-height: 18px;
+      }
+      .card .fn {
+        display: flex;
+        gap: 8px;
+        padding: 7px 12px;
+        align-items: center;
+        border-top: 1px solid var(--line);
+      }
+      .pick {
+        display: flex;
+        gap: 10px;
+        width: calc(100% - 24px);
+        margin: 0 12px 6px;
+        padding: 8px 10px;
+        border: 1px solid var(--line);
+        border-radius: var(--r2);
+        background: var(--sheet);
+      }
+      .pick:hover {
+        border-color: var(--act);
+      }
+      .pick small {
+        color: var(--mute);
+        font-size: 12px;
+        display: block;
+      }
+      #cmp {
+        padding: 8px;
+        flex: none;
+      }
+      #cmp .box {
+        background: var(--raise);
+        border: 1px solid var(--line);
+        border-radius: var(--r);
+        padding: 8px;
+      }
+      #cmp .box:focus-within {
+        border-color: var(--lamp);
+        box-shadow: 0 0 0 3px var(--lamp-wash);
+      }
+      #msg {
+        width: 100%;
+        border: 0;
+        background: none;
+        outline: 0;
+        resize: none;
+        height: 42px;
+        padding: 2px 4px;
+        display: block;
+      }
+      #cmp .ctl {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .ref {
+        display: inline-flex;
+        gap: 5px;
+        align-items: center;
+        background: var(--over);
+        border-radius: 5px;
+        padding: 1px 7px;
+        font-size: 12px;
+        color: var(--soft);
+        max-width: 150px;
+      }
+
+      /* ───────── Pulse (status) ───────── */
+      #pulse {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        padding: 0 8px;
+        color: var(--mute);
+        font-size: 12px;
+        position: relative;
+      }
+      #pulse button {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        height: 22px;
+        padding: 0 8px;
+        border-radius: 6px;
+        white-space: nowrap;
+      }
+      #pulse button:hover {
+        background: var(--sheet);
+        color: var(--ink);
+      }
+      #pulse svg.i {
+        width: 13px;
+        height: 13px;
+      }
+      .meter {
+        width: 90px;
+        height: 4px;
+        border-radius: 2px;
+        background: var(--over);
+        overflow: hidden;
+        flex: none;
+      }
+      .meter i {
+        display: block;
+        height: 100%;
+        background: var(--act);
+        border-radius: 2px;
+        transition: width 0.15s;
+      }
+
+      /* ───────── Floating ───────── */
+      #toasts {
+        position: absolute;
+        right: 16px;
+        top: 80px;
+        z-index: 20;
+        display: grid;
+        gap: 8px;
+        width: min(340px, calc(100% - 32px));
+        pointer-events: none;
+      }
+      .toast {
+        pointer-events: auto;
+        background: var(--raise);
+        border: 1px solid var(--edge);
+        border-radius: var(--r);
+        box-shadow: var(--shadow);
+        padding: 10px 8px 10px 12px;
+        display: grid;
+        grid-template-columns: 18px 1fr 24px;
+        gap: 2px 8px;
+        animation: tin 0.2s ease-out;
+      }
+      .toast.out {
+        opacity: 0;
+        transform: translateX(14px);
+        transition:
+          opacity 0.18s,
+          transform 0.18s;
+      }
+      @keyframes tin {
+        from {
+          opacity: 0;
+          transform: translateY(-8px);
+        }
+      }
+      .toast b {
+        font-weight: 600;
+      }
+      .toast p {
+        grid-column: 2;
+        color: var(--soft);
+      }
+      .toast .as {
+        grid-column: 2;
+        display: flex;
+        gap: 6px;
+        margin-top: 7px;
+      }
+      .toast .ib {
+        width: 22px;
+        height: 22px;
+      }
+      .toast .btn {
+        height: 25px;
+      }
+      #pop {
+        position: fixed;
+        z-index: 40;
+        background: var(--raise);
+        border: 1px solid var(--edge);
+        border-radius: var(--r);
+        box-shadow: var(--shadow);
+        padding: 6px;
+        width: 290px;
+        max-height: 72vh;
+        overflow: auto;
+        animation: tin 0.12s ease-out;
+      }
+      #pop .row:hover,
+      #pop .row:focus-visible {
+        background: var(--over);
+      }
+      #pop h3 {
+        font-size: 12px;
+        color: var(--mute);
+        font-weight: 600;
+        padding: 6px 7px;
+      }
+      #pop hr {
+        border: 0;
+        border-top: 1px solid var(--line);
+        margin: 5px 0;
+      }
+      #pop .row.tall {
+        height: auto;
+        padding-block: 7px;
+        align-items: flex-start;
+      }
+      #tip {
+        position: fixed;
+        z-index: 60;
+        background: var(--ink);
+        color: var(--sheet);
+        border-radius: 6px;
+        padding: 4px 8px;
+        font-size: 12px;
+        pointer-events: none;
+        max-width: 260px;
+      }
+      #tip kbd {
+        background: none;
+        color: inherit;
+        opacity: 0.72;
+        padding: 0 0 0 7px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      dialog {
+        color: var(--ink);
+        background: var(--raise);
+        border: 1px solid var(--edge);
+        border-radius: 12px;
+        box-shadow: var(--shadow);
+        padding: 0;
+      }
+      dialog::backdrop {
+        background: var(--scrim);
+      }
+      dialog[open] {
+        animation: tin 0.14s ease-out;
+      }
+      #dlg {
+        width: min(420px, 92vw);
+      }
+      #dlg > div {
+        padding: 18px 20px;
+        display: grid;
+        gap: 8px;
+      }
+      #dlg h2 {
+        font-size: 16px;
+        font-weight: 600;
+      }
+      #dlg p {
+        color: var(--soft);
+      }
+      #dlg .as {
+        display: flex;
+        gap: 8px;
+        justify-content: flex-end;
+        margin-top: 10px;
+        flex-wrap: wrap;
+      }
+      #pal {
+        width: min(620px, 94vw);
+        margin-top: 9vh;
+        overflow: hidden;
+      }
+      #pal .q {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 0 15px;
+        border-bottom: 1px solid var(--line);
+      }
+      #pq {
+        flex: 1;
+        height: 48px;
+        border: 0;
+        outline: 0;
+        background: none;
+        font-size: 16px;
+      }
+      #pl {
+        max-height: min(390px, 52vh);
+        overflow: auto;
+        padding: 6px;
+      }
+      #pl .row {
+        height: 32px;
+        padding: 0 10px;
+      }
+      #pl .row.on {
+        background: var(--act-wash);
+        color: var(--ink);
+        box-shadow: inset 0 0 0 1px var(--act);
+      }
+      #pal .ft {
+        display: flex;
+        gap: 4px;
+        padding: 7px 10px;
+        border-top: 1px solid var(--line);
+        color: var(--mute);
+        flex-wrap: wrap;
+        align-items: center;
+      }
+
+      @media (max-width: 1060px) {
+        #agent {
+          position: absolute;
+          right: 6px;
+          top: 0;
+          bottom: 0;
+          z-index: 15;
+          box-shadow: var(--shadow);
+          max-width: calc(100% - 12px);
+        }
+        #rzA {
+          display: none;
+        }
+      }
+      @media (max-width: 860px) {
+        #top {
+          grid-template-columns: auto minmax(90px, 1fr) auto;
+        }
+        .brn,
+        .runl {
+          display: none;
+        }
+        .tl {
+          margin-right: 4px;
+        }
+        #pulse .opt2 {
+          display: none;
+        }
+      }
+      @media (max-width: 640px) {
+        #side {
+          position: absolute;
+          left: 6px;
+          top: 0;
+          bottom: 0;
+          z-index: 15;
+          box-shadow: var(--shadow);
+        }
+        #rzS {
+          display: none;
+        }
+        .tl,
+        #omni kbd,
+        .prj {
+          display: none;
+        }
+        #pulse .opt1 {
+          display: none;
+        }
+      }
+      [data-motion='off'] *,
+      [data-motion='off'] *::after {
+        animation-duration: 0.01ms !important;
+        transition: none !important;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::after {
+          animation-duration: 0.01ms !important;
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <header id="top"></header>
+      <main id="main">
+        <aside id="side" class="pane" aria-label="Sidebar"></aside>
+        <button
+          type="button"
+          id="rzS"
+          class="rz v"
+          aria-label="Resize sidebar, drag or use the arrow keys"
+        ></button>
+        <section id="mid">
+          <div id="ed" class="pane">
+            <div id="tabs"></div>
+            <div id="crumb"></div>
+            <div id="view"></div>
+          </div>
+          <button
+            type="button"
+            id="rzD"
+            class="rz h"
+            aria-label="Resize dock, drag or use the arrow keys"
+          ></button>
+          <section id="dock" class="pane" aria-label="Dock">
+            <div id="dtabs" role="tablist"></div>
+            <div id="dbody"></div>
+          </section>
+          <output id="toasts" aria-live="polite"></output>
+        </section>
+        <button
+          type="button"
+          id="rzA"
+          class="rz v"
+          aria-label="Resize agents, drag or use the arrow keys"
+        ></button>
+        <aside id="agent" class="pane" aria-label="Agents">
+          <div id="asw" role="tablist"></div>
+          <div id="log"></div>
+          <div id="cmp"></div>
+        </aside>
+      </main>
+      <footer id="pulse"></footer>
+    </div>
+    <div id="pop" hidden></div>
+    <div id="tip" role="tooltip" hidden></div>
+    <dialog id="dlg" aria-labelledby="dlgT"></dialog>
+    <dialog id="pal" aria-label="Command bar">
+      <div class="q">
+        <span id="pi"></span
+        ><input
+          id="pq"
+          autocomplete="off"
+          spellcheck="false"
+          aria-label="Search files, commands and symbols"
+        /><kbd>Esc</kbd>
+      </div>
+      <div id="pl" role="listbox"></div>
+      <div class="ft" id="pf"></div>
+    </dialog>
+
+    <script>
+      {
+        /* ═════════ Sample workspace. Everything below (changes, diffs, problems, tests) is derived from these texts. ═════════ */
+        const F = {};
+        const add = (path, text, head = text) =>
+          (F[path] = { path, name: path.split('/').pop(), text, saved: text, head, at: null });
+        const NOTICES = `//! Transient notices: what the last action reported, and for how long it stays.
+use crate::model::output_log::LogLevel;
+
+/// Seconds an information message stays fully visible.
+pub(crate) const STATUS_SECS: f64 = 5.0;
+/// Seconds the message then takes to fade out.
+pub(crate) const FADE_SECS: f64 = 0.4;
+/// Most toasts shown at once.
+pub(crate) const MAX_TOASTS: usize = 3;
+const MAX_HISTORY: usize = 100;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Severity {
+    Info,
+    Success,
+    Warning,
+    Error,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Notice {
+    pub(crate) id: u64,
+    pub(crate) severity: Severity,
+    pub(crate) text: String,
+    pub(crate) posted_at: f64,
+    /// How many times the same message arrived in a row.
+    pub(crate) count: u32,
+    pub(crate) dismissed: bool,
+}
+
+#[derive(Default)]
+pub(crate) struct Notices {
+    history: Vec<Notice>,
+    next_id: u64,
+}
+
+impl Notices {
+    pub(crate) fn post(&mut self, severity: Severity, text: impl Into<String>, now: f64) {
+        let text = text.into();
+        if text.is_empty() {
+            return;
+        }
+        if let Some(last) = self.history.last_mut()
+            && last.severity == severity
+            && last.text == text
+        {
+            last.count += 1;
+            last.posted_at = now;
+            return;
+        }
+        self.next_id += 1;
+        self.history.push(Notice {
+            id: self.next_id,
+            severity,
+            text,
+            posted_at: now,
+            count: 1,
+            dismissed: false,
+        });
+    }
+
+    /// How visible a message is, from 1.0 (just posted) to 0.0 (gone).
+    pub(crate) fn opacity(&self, notice: &Notice, now: f64) -> f64 {
+        let age = now - notice.posted_at;
+        if age <= STATUS_SECS {
+            return 1.0;
+        }
+        (1.0 - (age - STATUS_SECS) / STATUS_SECS).max(0.0)
+    }
+
+    pub(crate) fn dismiss(&mut self, id: u64) {
+        for notice in &mut self.history {
+            if notice.id == id {
+                notice.dismissed = true;
+            }
+        }
+    }
+}
+`;
+        add(
+          'src/app/notices.rs',
+          NOTICES,
+          NOTICES.replace(/ {8}if let Some\(last\)[\s\S]*?return;\n {8}}\n/, '')
+            .replace(/ {4}\/\/\/ How many times[^\n]*\n[^\n]*\n/, '')
+            .replace('            count: 1,\n', '')
+            .replace('MAX_TOASTS: usize = 3', 'MAX_TOASTS: usize = 5'),
+        );
+        const UIN = `use super::Workbench;
+use crate::app::notices::{Notice, Severity, MAX_TOASTS};
+use crate::ui::theme::palette;
+use eframe::egui::{self, Align2, RichText};
+
+impl Workbench<'_> {
+    /// Stack of toasts anchored to the top right of the editor.
+    pub(crate) fn toasts(&mut self, ctx: &egui::Context) {
+        let colors = palette(&ctx.style().visuals);
+        egui::Area::new("toasts".into())
+            .anchor(Align2::RIGHT_TOP, egui::vec2(-16.0, 80.0))
+            .show(ctx, |ui| {
+                for notice in self.notices.visible().take(MAX_TOASTS) {
+                    let tint = severity_color(&colors, notice.severity);
+                    ui.label(RichText::new(&notice.text).color(colors.text));
+                }
+            });
+    }
+}
+
+fn repeat_label(notice: &Notice) -> Option<String> {
+    (notice.count > 1).then(|| format!("{} times", notice.count))
+}
+`;
+        add(
+          'src/ui/notices.rs',
+          UIN,
+          UIN.replace(/\nfn repeat_label[\s\S]*$/, '')
+            .replace('RIGHT_TOP, egui::vec2(-16.0, 80.0)', 'RIGHT_BOTTOM, egui::vec2(-16.0, -40.0)')
+            .replace('top right', 'bottom right'),
+        );
+        add(
+          'src/ui/theme.rs',
+          `use eframe::egui::Color32;
+
+/// Two lights. The lamp marks where you are; action marks what you can do.
+#[derive(Clone, Copy)]
+pub(crate) struct Palette {
+    pub(crate) canvas: Color32,
+    pub(crate) sheet: Color32,
+    pub(crate) raised: Color32,
+    pub(crate) text: Color32,
+    pub(crate) muted: Color32,
+    pub(crate) lamp: Color32,
+    pub(crate) action: Color32,
+}
+
+pub(crate) const NIGHT: Palette = Palette {
+    canvas: Color32::from_rgb(14, 16, 20),
+    sheet: Color32::from_rgb(23, 26, 32),
+    raised: Color32::from_rgb(31, 35, 43),
+    text: Color32::from_rgb(221, 225, 233),
+    muted: Color32::from_rgb(142, 150, 166),
+    lamp: Color32::from_rgb(255, 201, 74),
+    action: Color32::from_rgb(79, 157, 255),
+};
+`,
+        );
+        add(
+          'src/ui/explorer.rs',
+          `use super::Workbench;
+use eframe::egui;
+
+impl Workbench<'_> {
+    pub(crate) fn explorer(&mut self, ui: &mut egui::Ui) {
+        for entry in self.view.explorer.rows() {
+            self.explorer_row(ui, &entry);
+        }
+    }
+}
+`,
+        );
+        add(
+          'src/model/document.rs',
+          `/// A document owns its text and knows whether it matches the disk.
+pub(crate) struct Document {
+    text: String,
+    saved_revision: u64,
+    revision: u64,
+}
+
+impl Document {
+    pub(crate) fn is_dirty(&self) -> bool {
+        self.revision != self.saved_revision
+    }
+}
+`,
+        );
+        add(
+          'src/services/logger.rs',
+          `/// Writes one line to the application log.
+pub(crate) fn info(scope: &str, message: &str) {
+    println!("[{scope}] {message}");
+}
+`,
+        );
+        add(
+          'src/main.rs',
+          `mod app;
+mod bootstrap;
+mod model;
+mod services;
+mod ui;
+
+fn main() -> eframe::Result<()> {
+    bootstrap::run()
+}
+`,
+        );
+        add(
+          'Cargo.toml',
+          `[package]
+name = "lumen-editor"
+version = "0.6.5"
+edition = "2024"
+
+[dependencies]
+eframe = "0.31"
+cosmic-text = "0.12"
+`,
+        );
+        add(
+          'README.md',
+          `# Lumen
+
+A native desktop code editor built with Rust and egui.
+
+## Build
+
+Run \`cargo run --release\` from the repository root.
+`,
+        );
+
+        /* ═════════ State ═════════ */
+        const saved = (() => {
+          try {
+            return JSON.parse(localStorage.lumenMock || '{}');
+          } catch {
+            return {};
+          }
+        })();
+        const DEF = { theme: 'night', density: 'compact', font: 13, motion: true, blame: true, quiet: true };
+        const S = {
+          set: { ...DEF, ...saved.set },
+          side: 'files',
+          tabs: ['src/app/notices.rs', 'src/ui/notices.rs', 'src/ui/theme.rs'],
+          act: 'src/app/notices.rs',
+          open: new Set(['src', 'src/app', 'src/ui']),
+          sel: null,
+          edit: null,
+          fresh: null,
+          staged: new Set(['src/app/notices.rs']),
+          msg: '',
+          branch: 'feat/notices',
+          branches: ['main', 'feat/notices', 'feat/plan-review', 'fix/windows-menu-theme'],
+          hist: [
+            ['Review plans in a card above the message box', 'You', '2 days ago', 1],
+            ['Answer agent questions from a card', 'You', '3 days ago', 1],
+            ['Release v0.6.5', 'You', '5 days ago', 0],
+          ],
+          q: '',
+          rep: '',
+          cs: false,
+          dock: 'term',
+          spot: false,
+          find: null,
+          car: {},
+          scroll: {},
+          split: true,
+          sess: 'claude',
+          jobs: [],
+          notes: [],
+          unread: 0,
+          offline: false,
+          tests: null,
+          focus: false,
+          did: new Set(),
+          task: 'test',
+        };
+        const T = [
+          { id: 'test', name: 'Test workspace', cmd: 'cargo test --workspace', ms: 4200, last: '3.9 s' },
+          { id: 'check', name: 'Check', cmd: 'cargo check', ms: 1500, last: '1.4 s' },
+          { id: 'clippy', name: 'Lint', cmd: 'cargo clippy --all-targets', ms: 2200, last: '2.1 s' },
+          {
+            id: 'bundle',
+            name: 'Bundle macOS app',
+            cmd: 'cargo xtask bundle --release',
+            ms: 5200,
+            last: '48 s',
+          },
+        ];
+        T.forEach((t) => (t.state = 'idle'));
+        const term = [
+          {
+            cmd: 'git status --short',
+            out: ' M src/app/notices.rs\n M src/ui/notices.rs',
+            code: 0,
+            tm: '0.1 s',
+          },
+        ];
+        const chat = {
+          claude: {
+            name: 'Claude Code',
+            col: '--claude',
+            state: 'ask',
+            items: [
+              { k: 'me', t: 'When a file is moved to Trash, let people undo it from the toast.' },
+              {
+                k: 'tools',
+                t: 'Read 3 files and searched twice',
+                l: [
+                  'Read src/app/notices.rs',
+                  'Read src/ui/notices.rs',
+                  'Read src/app/explorer_ops.rs',
+                  'Searched for “Notices::post”',
+                  'Searched for “move_to_trash”',
+                ],
+              },
+              {
+                k: 'plan',
+                title: 'Add an action to notices',
+                steps: [
+                  'Give each notice an optional action',
+                  'Draw the action as a link in the toast',
+                  'Check the workspace still builds',
+                ],
+                at: -1,
+              },
+            ],
+          },
+          codex: {
+            name: 'Codex',
+            col: '--codex',
+            state: 'ask',
+            items: [
+              { k: 'me', t: 'Make the sidebar remember its width per project.' },
+              {
+                k: 'tools',
+                t: 'Read 2 files',
+                l: ['Read src/app/view_state.rs', 'Read crates/settings-core/src/lib.rs'],
+              },
+              {
+                k: 'q',
+                t: 'Where should the width be stored?',
+                o: [
+                  ['Project settings', 'Shared through .lumen/settings.toml'],
+                  ['Local state', 'Stays on this machine, never committed'],
+                ],
+              },
+            ],
+          },
+        };
+
+        /* ═════════ Helpers ═════════ */
+        const $ = (s) => document.querySelector(s),
+          root = document.documentElement,
+          app = $('#app');
+        const esc = (s) =>
+          String(s).replace(
+            /[&<>"']/g,
+            (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+          );
+        const mac = /Mac|iP/.test(navigator.platform),
+          mod = mac ? '⌘' : 'Ctrl+',
+          shf = mac ? '⇧' : 'Shift+';
+        const P = {
+          files: 'M4 3h5l2 2h5a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z',
+          search: 'M9 14A5 5 0 1 0 9 4a5 5 0 0 0 0 10zM13 13l4 4',
+          git: 'M6 7v6M6 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 17a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM14 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM14 9c0 3-4 2.5-7 4.5',
+          play: 'M6 4l10 6-10 6z',
+          tasks: 'M3 5l1.5 1.5L7 4M3 11l1.5 1.5L7 10M10 5.5h7M10 11.5h7M10 16.5h7',
+          file: 'M5 2.5h6.5L16 7v10a.5.5 0 0 1-.5.5h-10A.5.5 0 0 1 5 17zM11 3v4.5h4.5',
+          chev: 'M8 5l5 5-5 5',
+          down: 'M5 8l5 5 5-5',
+          x: 'M5 5l10 10M15 5L5 15',
+          plus: 'M10 4v12M4 10h12',
+          check: 'M4 10.5l4 4 8-9',
+          bell: 'M5 14V9a5 5 0 0 1 10 0v5l1 1H4zM8.5 17.5h3',
+          gear: 'M3 6h8M15 6h2M3 14h2M9 14h8M13 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7 16a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
+          agent:
+            'M4 4h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-5l-4 3v-3H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM8 8v2M12 8v2',
+          term: 'M4 5l4 4-4 4M10 14h6',
+          spot: 'M10 2v2M4 5l1.4 1.4M16 5l-1.4 1.4M7 13a4 4 0 1 1 6 0v2H7zM8 18h4',
+          warn: 'M10 3l7.5 13.5h-15zM10 8v4M10 14.3v.1',
+          err: 'M10 17.5a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM7.5 7.5l5 5M12.5 7.5l-5 5',
+          info: 'M10 17.5a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15zM10 9v5M10 6.3v.1',
+          trash: 'M4 6h12M8 6V4h4v2M6 6l.7 10.5h6.6L14 6',
+          up: 'M10 16V4M5 9l5-5 5 5',
+          send: 'M10 16V5M5 10l5-5 5 5',
+          stop: 'M6 6h8v8H6z',
+          newf: 'M5 2.5h6.5L16 7v10h-11zM10.5 9v5M8 11.5h5',
+          newd: 'M3 5h5l2 2h7v9H3zM10.5 9.5v4M8.5 11.5h4',
+          fold: 'M4 7h12M4 13h12M8 3l2 2 2-2M8 17l2-2 2 2',
+          diff: 'M6 4v7M2.5 7.5h7M11 14h6',
+          side: 'M3 4h14v12H3zM8 4v12',
+          dock: 'M3 4h14v12H3zM3 11h14',
+          book: 'M4 4h5l1 1 1-1h5v11h-5l-1 1-1-1H4zM10 5v11',
+          more: 'M5 10v.1M10 10v.1M15 10v.1',
+          undo: 'M7 5L3.5 8.5 7 12M4 8.5h7a4 4 0 0 1 0 8H8',
+        };
+        const I = (n, c = '') =>
+          `<svg class="i ${c}" viewBox="0 0 20 20" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+        const LOGO = (z = 20) =>
+          `<svg width="${z}" height="${z}" viewBox="0 0 24 24" aria-hidden="true" style="flex:none"><path fill="var(--lamp)" d="M5.6 2.5h6.7L9 5v11.3c0 .4.3.7.7.7H18a1 1 0 0 1 1 1v2.6a1 1 0 0 1-1 1H5.6a1 1 0 0 1-1-1V3.5a1 1 0 0 1 1-1zM13 2.7l5.6 5.6h-4.6a1 1 0 0 1-1-1z"/><path d="M12.6 10.3l2.7 2.6-2.7 2.6" fill="none" stroke="var(--act)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+        const ficon = (n) => {
+          const e = n.split('.').pop(),
+            c = { rs: '--n', toml: '--t', md: '--k', lock: '--mute' }[e] || '--mute';
+          return `<span style="color:var(${c});display:flex">${I('file')}</span>`;
+        };
+        const btn = (d, icon, tip, o = {}) =>
+          `<button class="ib" data-do="${d}" ${o.v != null ? `data-v="${esc(o.v)}"` : ''} data-tip="${esc(tip)}" ${o.key ? `data-key="${o.key}"` : ''} aria-label="${esc(tip)}" ${o.on != null ? `aria-pressed="${!!o.on}"` : ''}>${I(icon)}${o.b ? `<span class="badge">${o.b}</span>` : ''}${o.x || ''}</button>`;
+        /* Re-render without losing focus, caret or scroll. */
+        const put = (el, html) => {
+          const a = document.activeElement,
+            id = el.contains(a) && a.id,
+            ss = id && a.selectionStart,
+            se = id && a.selectionEnd;
+          const sc = [...el.querySelectorAll('.body,.diff')].map((x) => x.scrollTop),
+            own = el.scrollTop;
+          el.innerHTML = html;
+          el.scrollTop = own;
+          el.querySelectorAll('.body,.diff').forEach((x, i) => (x.scrollTop = sc[i] || 0));
+          if (id) {
+            const n = document.getElementById(id);
+            if (n) {
+              n.focus({ preventScroll: true });
+              if (ss != null)
+                try {
+                  n.setSelectionRange(ss, se);
+                } catch {}
+            }
+          }
+        };
+        const persist = () => {
+          try {
+            localStorage.lumenMock = JSON.stringify({ set: S.set, w: saved.w });
+          } catch {}
+        };
+        const dirty = (f) => f.text !== f.saved,
+          changed = () => Object.values(F).filter((f) => f.saved !== f.head);
+        const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+        /* ═════════ Text intelligence ═════════ */
+        const KW = new Set(
+            'use crate super self Self pub const fn let mut if else return for in impl struct enum mod match while loop as where true false move ref static type trait'.split(
+              ' ',
+            ),
+          ),
+          PRIM = new Set('u8 u32 u64 usize f32 f64 bool str'.split(' '));
+        /* Tried in order at each position; sticky, so scanning a line stays linear. */
+        const TOKENS = [
+          ['c', /\/\/.*/y],
+          ['s', /"(?:[^"\\]|\\.)*"?/y],
+          ['m', /#!?\[[^\]]*\]/y],
+          ['m', /\w+!(?=[([{])/y],
+          ['m', /'[a-z_]\w*\b(?!')/y],
+          ['n', /\d[\d_.]*/y],
+          ['w', /[A-Za-z_]\w*/y],
+          ['p', /[^\w\s]/y],
+        ];
+        function wordClass(w, line, end) {
+          if (KW.has(w)) return 'k';
+          if (PRIM.has(w)) return 't';
+          if (/^[A-Z][A-Z0-9_]+$/.test(w)) return 'n';
+          if (/^[A-Z]/.test(w)) return 't';
+          return line[end] === '(' || line.slice(0, end - w.length).endsWith('fn ') ? 'f' : '';
+        }
+        function tokenAt(line, i) {
+          for (const [k, q] of TOKENS) {
+            q.lastIndex = i;
+            const m = q.exec(line);
+            if (m) return { k: k === 'w' ? wordClass(m[0], line, i + m[0].length) : k, t: m[0] };
+          }
+          return { k: '', t: line[i] };
+        }
+        function hlRust(line) {
+          let o = '',
+            i = 0;
+          while (i < line.length) {
+            const x = tokenAt(line, i);
+            o += x.k ? `<span class="${x.k}">${esc(x.t)}</span>` : esc(x.t);
+            i += x.t.length;
+          }
+          return o;
+        }
+        function hl(line, path) {
+          if (path.endsWith('.toml'))
+            return esc(line)
+              .replace(/^(\[.*\])$/, '<span class="t">$1</span>')
+              .replace(
+                /^([\w-]+)( = )(.*)$/,
+                '<span class="k">$1</span><span class="p">$2</span><span class="s">$3</span>',
+              );
+          if (path.endsWith('.md'))
+            return esc(line)
+              .replace(/^(#+ .*)$/, '<span class="k">$1</span>')
+              .replace(/(`[^`]+`)/g, '<span class="s">$1</span>');
+          if (!path.endsWith('.rs')) return esc(line);
+          return hlRust(line);
+        }
+        function diffLines(a, b) {
+          a = a.split('\n');
+          b = b.split('\n');
+          const n = a.length,
+            m = b.length,
+            L = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+          for (let i = n - 1; i >= 0; i--)
+            for (let j = m - 1; j >= 0; j--)
+              L[i][j] = a[i] === b[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+          const r = [];
+          let i = 0,
+            j = 0;
+          while (i < n || j < m) {
+            if (i < n && j < m && a[i] === b[j]) {
+              r.push({ k: ' ', t: a[i], o: ++i, n: ++j });
+            } else if (i < n && (j >= m || L[i + 1][j] >= L[i][j + 1])) r.push({ k: '-', t: a[i], o: ++i });
+            else r.push({ k: '+', t: b[j], n: ++j });
+          }
+          return r;
+        }
+        const stat = (f) => {
+          const d = diffLines(f.head, f.saved);
+          return { a: d.filter((x) => x.k === '+').length, d: d.filter((x) => x.k === '-').length };
+        };
+        const syms = (f) => {
+          const L = f.text.split('\n'),
+            r = [];
+          L.forEach((l, i) => {
+            const m =
+              l.match(/^\s*(?:pub(?:\(crate\))? )?(fn|struct|enum|impl|const) (\w+)/) ||
+              (f.name.endsWith('.md') && l.match(/^(#+) (.*)/));
+            if (!m) return;
+            let d = 0,
+              e = i,
+              seen = false;
+            for (let j = i; j < L.length; j++) {
+              for (const c of L[j]) {
+                if (c === '{') {
+                  d++;
+                  seen = true;
+                }
+                if (c === '}') d--;
+              }
+              e = j;
+              if ((seen && d <= 0) || (!seen && /;\s*$/.test(L[j]))) break;
+            }
+            r.push({ kind: m[1], name: m[2], line: i, end: e });
+          });
+          return r;
+        };
+        const at = (f, line) => {
+          const around = syms(f).filter((s) => s.line <= line && s.end >= line);
+          return around.findLast((s) => s.kind === 'fn') || around.at(-1);
+        };
+        /* Live diagnostics: an unused binding, and unbalanced braces. */
+        function diags(f) {
+          if (!f.name.endsWith('.rs')) return [];
+          const L = f.text.split('\n'),
+            r = [];
+          L.forEach((l, i) => {
+            const m = l.match(/\blet (?:mut )?([a-z]\w*) =/);
+            if (m && (f.text.match(new RegExp('\\b' + m[1] + '\\b', 'g')) || []).length === 1)
+              r.push({ sev: 'warn', line: i, word: m[1], t: `Unused variable: ${m[1]}`, fix: 1 });
+          });
+          let st = [];
+          L.forEach((l, i) => {
+            for (const c of l.replace(/"(?:[^"\\]|\\.)*"/g, '').replace(/\/\/.*/, '')) {
+              if (c === '{') st.push(i);
+              if (c === '}' && !st.length) {
+                r.push({ sev: 'bad', line: i, t: 'Unexpected closing brace' });
+                return;
+              } else if (c === '}') st.pop();
+            }
+          });
+          if (st.length) r.push({ sev: 'bad', line: st[0], t: 'This brace is never closed' });
+          if (S.tests && S.tests.fail && f.path === 'src/app/notices.rs') {
+            const i = L.findIndex((l) => /fn opacity/.test(l));
+            if (i >= 0) r.push({ sev: 'bad', line: i, t: '1 test fails here', show: 1 });
+          }
+          return r;
+        }
+        const allDiags = () => Object.values(F).flatMap((f) => diags(f).map((d) => ({ ...d, f })));
+
+        /* ═════════ Feedback: pulse → toast → dialog ═════════ */
+        let pulseMsg = null,
+          pulseT;
+        function pulse(t, ic = 'check', cls = 'ok') {
+          pulseMsg = { t, ic, cls };
+          clearTimeout(pulseT);
+          pulseT = setTimeout(() => {
+            pulseMsg = null;
+            rPulse();
+          }, 4200);
+          rPulse();
+        }
+        function toast(o) {
+          const el = document.createElement('div');
+          el.className = 'toast';
+          if (o.key) {
+            el.dataset.key = o.key;
+            document.querySelectorAll(`.toast[data-key=${o.key}]`).forEach((x) => x.remove());
+          }
+          const ic = { ok: 'check', bad: 'err', warn: 'warn', info: 'info' }[o.sev];
+          el.innerHTML = `<span class="${o.sev}" style="padding-top:1px">${I(ic)}</span><b>${esc(o.t)}</b><button class="ib" aria-label="Dismiss">${I('x')}</button>${o.p ? `<p>${esc(o.p)}</p>` : ''}${o.as ? `<div class="as">${o.as.map((a, i) => `<button class="btn" data-i="${i}">${esc(a[0])}</button>`).join('')}</div>` : ''}`;
+          const end = () => {
+            clearTimeout(tm);
+            el.classList.add('out');
+            setTimeout(() => el.remove(), 190);
+          };
+          let tm;
+          const arm = () => {
+            if (o.sev !== 'bad') tm = setTimeout(end, o.as ? 8000 : 4500);
+          };
+          el.onclick = (e) => {
+            const b = e.target.closest('button');
+            if (!b) return;
+            end();
+            if (b.dataset.i != null) o.as[b.dataset.i][1]();
+          };
+          el.onmouseenter = () => clearTimeout(tm);
+          el.onmouseleave = arm;
+          el.addEventListener('focusin', () => clearTimeout(tm));
+          arm();
+          $('#toasts').prepend(el);
+          while ($('#toasts').children.length > 3) $('#toasts').lastChild.remove();
+          S.notes.unshift({ ...o, time: new Date() });
+          S.unread++;
+          rTop();
+        }
+        function ask({ t, p, as }) {
+          const d = $('#dlg');
+          d.innerHTML = `<div><h2 id="dlgT">${esc(t)}</h2><p>${esc(p)}</p><div class="as">${as.map((a, i) => `<button class="btn ${a[2] || ''}" data-i="${i}" ${a[3] ? 'autofocus' : ''}>${esc(a[0])}</button>`).join('')}</div></div>`;
+          d.onclick = (e) => {
+            const b = e.target.closest('button');
+            if (b) {
+              d.close();
+              as[b.dataset.i][1]?.();
+            } else if (e.target === d) d.close();
+          };
+          d.showModal();
+        }
+        /* A job is any work that takes time: always named, measured and cancellable. */
+        function job(label, ms, done, tick) {
+          const j = { label, pct: 0 };
+          const t0 = performance.now();
+          j.t = setInterval(() => {
+            j.pct = Math.min(1, (performance.now() - t0) / ms);
+            tick?.(j.pct);
+            if (j.pct >= 1) {
+              stop();
+              done?.();
+            }
+            rPulse();
+          }, 90);
+          const stop = () => {
+            clearInterval(j.t);
+            S.jobs = S.jobs.filter((x) => x !== j);
+            rPulse();
+          };
+          j.stop = stop;
+          S.jobs.push(j);
+          rPulse();
+          return j;
+        }
+
+        /* ═════════ Regions ═════════ */
+        function rTop() {
+          const need = Object.values(chat).filter((c) => c.state === 'ask').length,
+            work = Object.values(chat).some((c) => c.state === 'work');
+          const run = T.find((t) => t.id === S.task);
+          const up = S.hist.filter((h) => h[3]).length;
+          put(
+            $('#top'),
+            `<div><span class="tl" aria-hidden="true"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i></span>${LOGO()}
+   <button class="chip prj" data-do="projects" aria-haspopup="menu"><b class="cut">lumen-editor</b>${I('down')}</button>
+   <button class="chip brn" data-do="branches" aria-haspopup="menu" data-tip="Switch branch">${I('git')}<span class="cut" id="bn">${esc(S.branch)}</span>${up ? `<span class="badge" title="${up} to push">↑${up}</span>` : ''}</button></div>
+  <div><button id="omni" data-do="palette">${I('search')}<span class="cut grow">Search files, commands, symbols</span><kbd>${mod}K</kbd></button></div>
+  <div><button class="chip" data-do="runTask" data-v="${run.id}" data-tip="${esc(run.cmd)}" ${run.state === 'run' ? 'disabled' : ''}>${run.state === 'run' ? '<span class="spin"></span>' : `<span class="go">${I('play')}</span>`}<span class="runl">${run.state === 'run' ? 'Running' : esc(run.name)}</span></button>
+   ${btn('taskMenu', 'down', 'Choose what Run starts')}
+   <button class="chip" data-do="agents" aria-pressed="${!app.classList.contains('no-agent')}" data-tip="${need ? plural(need, 'agent') + ' waiting for you' : 'Agents'}" data-key="${mod}${shf}A" aria-label="Agents">${need ? '<span class="lampdot"></span>' : work ? '<span class="spin"></span>' : I('agent')}<span class="runl">${need ? 'Needs you' : work ? 'Working' : 'Agents'}</span></button>
+   ${btn('notes', 'bell', 'Notifications', { b: S.unread || '' })}${btn('settings', 'gear', 'Settings', { key: mod + ',' })}</div>`,
+          );
+        }
+
+        const SIDE = [
+          ['files', 'Files', 'files'],
+          ['search', 'Search', 'search'],
+          ['changes', 'Changes', 'git'],
+          ['tasks', 'Tasks', 'tasks'],
+        ];
+        function rSide() {
+          const n = changed().length;
+          put(
+            $('#side'),
+            `<nav class="sw" role="tablist" aria-label="Sidebar views">${SIDE.map(([id, l, ic]) => `<button role="tab" class="lit" data-do="side" data-v="${id}" id="sd-${id}" aria-selected="${S.side === id}" ${S.side === id ? '' : `data-tip="${l}"`} aria-label="${l}">${I(ic)}<span class="l">${l}</span>${id === 'changes' && n ? `<span class="badge">${n}</span>` : ''}</button>`).join('')}</nav>` +
+              { files: pFiles, search: pSearch, changes: pChanges, tasks: pTasks }[S.side](),
+          );
+          if (S.side === 'search') rHits();
+          const ed = $('#ren');
+          if (ed && document.activeElement !== ed) {
+            ed.focus();
+            const d = ed.value.lastIndexOf('.');
+            ed.setSelectionRange(0, d > 0 ? d : ed.value.length);
+          }
+        }
+        function tree() {
+          const r = { d: {}, f: [] };
+          Object.keys(F).forEach((p) => {
+            const a = p.split('/');
+            let c = r;
+            a.slice(0, -1).forEach((x, i) => {
+              c = c.d[x] ??= { d: {}, f: [], p: a.slice(0, i + 1).join('/') };
+            });
+            c.f.push(p);
+          });
+          return r;
+        }
+        function pFiles() {
+          const ch = new Map(changed().map((f) => [f.path, f.head ? 'M' : 'A']));
+          const input = (lv, v) =>
+            `<form class="row" data-form="name" style="padding-left:${lv * 14 + 7}px;height:auto;flex-wrap:wrap">${I('file')}<input id="ren" class="in" style="height:24px;width:auto;flex:1" value="${esc(v)}" aria-label="File name" autocomplete="off" spellcheck="false" placeholder="name.rs or folder/name.rs"><span class="bad" id="rerr" style="width:100%;font-size:12px;padding:2px 0 4px 23px" hidden></span></form>`;
+          const go = (n, lv) =>
+            Object.keys(n.d)
+              .sort()
+              .map((k) => {
+                const d = n.d[k],
+                  o = S.open.has(d.p),
+                  mk = [...ch.keys()].some((p) => p.startsWith(d.p + '/'));
+                return (
+                  `<button class="row ${o ? 'open' : ''}" data-do="folder" data-v="${d.p}" id="t-${d.p}" aria-expanded="${o}" style="padding-left:${lv * 14 + 7}px">${I('chev', 'twist')}${I('files', 'dir')}<span class="cut grow">${esc(k)}</span>${mk && !o ? '<span class="act" style="width:6px;height:6px;border-radius:50%;background:var(--act)" title="Contains changes"></span>' : ''}</button>` +
+                  (o ? (S.edit?.new === d.p ? input(lv + 1, '') : '') + go(d, lv + 1) : '')
+                );
+              })
+              .join('') +
+            n.f
+              .sort()
+              .map((p) =>
+                S.edit?.ren === p
+                  ? input(lv, F[p].name)
+                  : `<div class="row ${S.act === p ? 'sel' : ''} ${S.fresh === p ? 'fresh' : ''}" data-ctx="${p}" style="padding:0 7px 0 0"><button class="grow" data-do="open" data-v="${p}" id="t-${p}" style="display:flex;gap:7px;align-items:center;height:100%;padding-left:${lv * 14 + 26}px">${ficon(p)}<span class="cut">${esc(F[p].name)}</span></button><span class="hv">${btn('fileMenu', 'more', 'More actions', { v: p })}</span>${ch.has(p) ? `<span class="st" style="color:var(${ch.get(p) === 'A' ? '--ok' : '--act'})" title="${ch.get(p) === 'A' ? 'New file' : 'Modified'}">${ch.get(p)}</span>` : ''}</div>`,
+              )
+              .join('');
+          return `<div class="ph"><h2>lumen-editor</h2>${btn('newFile', 'newf', 'New file')}${btn('collapse', 'fold', 'Collapse folders')}</div><div class="body">${S.edit?.new === '' ? input(0, '') : ''}${go(tree(), 0)}</div>`;
+        }
+        function pSearch() {
+          return `<div style="padding:9px 8px 4px;display:grid;gap:6px"><div style="display:flex;gap:4px"><input id="sq" class="in" placeholder="Search the project" value="${esc(S.q)}" aria-label="Search the project" autocomplete="off">${btn('case', 'more', 'Match case', { on: S.cs }).replace(/<svg.*?<\/svg>/, '<b style="font-size:12px">Aa</b>')}</div><div style="display:flex;gap:4px"><input id="sr" class="in" placeholder="Replace with" value="${esc(S.rep)}" aria-label="Replace with" autocomplete="off"><button class="btn" id="srb" data-do="replaceAll">Replace</button></div></div><div class="body" id="hits"></div>`;
+        }
+        const rx = (q, cs) => new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), cs ? 'g' : 'gi');
+        function hits() {
+          if (!S.q) return [];
+          return Object.values(F)
+            .map((f) => ({
+              f,
+              l: f.text
+                .split('\n')
+                .map((t, i) => ({ t, i }))
+                .filter((x) => rx(S.q, S.cs).test(x.t)),
+            }))
+            .filter((x) => x.l.length);
+        }
+        function rHits() {
+          const h = hits(),
+            n = h.reduce((a, x) => a + x.l.length, 0),
+            el = $('#hits');
+          if (!el) return;
+          $('#srb').disabled = !n;
+          el.innerHTML = !S.q
+            ? `<div class="empty">${I('search')}<b>Search every file</b><span>Results appear as you type. Try “posted_at” or “colors”.</span></div>`
+            : !n
+              ? `<div class="empty"><b>No matches for “${esc(S.q)}”</b><span>${S.cs ? 'Match case is on. Turning it off may find more.' : 'Check the spelling, or search for part of the word.'}</span></div>`
+              : `<div class="hint">${plural(n, 'line')} in ${plural(h.length, 'file')}</div>` +
+                h
+                  .map(
+                    (x) =>
+                      `<div class="sub">${ficon(x.f.name)}<span class="cut grow" style="color:var(--ink)">${esc(x.f.path)}</span><span class="badge">${x.l.length}</span></div>` +
+                      x.l
+                        .slice(0, 12)
+                        .map((l) => {
+                          const q = rx(S.q, S.cs);
+                          let o = '',
+                            p = 0,
+                            m;
+                          const t = l.t.trimStart();
+                          while ((m = q.exec(t))) {
+                            o += esc(t.slice(p, m.index)) + `<mark>${esc(m[0])}</mark>`;
+                            p = m.index + m[0].length;
+                          }
+                          return `<button class="row mono" data-do="goto" data-v="${x.f.path}:${l.i}" data-q="1"><span class="mute" style="width:24px;text-align:right;flex:none">${l.i + 1}</span><span class="cut">${o + esc(t.slice(p))}</span></button>`;
+                        })
+                        .join(''),
+                  )
+                  .join('');
+        }
+        function pChanges() {
+          const c = changed();
+          S.staged = new Set([...S.staged].filter((p) => c.some((f) => f.path === p)));
+          const n = S.staged.size,
+            up = S.hist.filter((h) => h[3]).length,
+            first = S.msg.split('\n')[0].length;
+          const why = !n ? 'Tick a file to include it' : !S.msg.trim() ? 'Write a message to commit' : '';
+          return `<div class="ph"><h2>${c.length ? plural(c.length, 'changed file') : 'No changes'}</h2>${btn('stageAll', 'check', 'Include or exclude all')}</div><div class="body">
+  ${
+    c.length
+      ? c
+          .map((f) => {
+            const s = stat(f),
+              tot = s.a + s.d,
+              ga = Math.round((s.a / tot) * 5);
+            return `<div class="row ${S.act === 'diff:' + f.path ? 'sel' : ''}"><input type="checkbox" class="ck" data-chk="stage" data-v="${f.path}" id="ck-${f.path}" aria-label="Include ${esc(f.path)}" ${S.staged.has(f.path) ? 'checked' : ''}><button class="grow cut" data-do="diff" data-v="${f.path}" style="height:100%"><span style="color:var(--ink)">${esc(f.name)}</span> <span class="mute" style="font-size:12px">${esc(f.path.slice(0, -f.name.length - 1))}</span></button><span class="hv">${btn('discard', 'undo', 'Discard changes', { v: f.path })}</span><span class="bar" title="${s.a} added, ${s.d} removed">${[0, 1, 2, 3, 4].map((i) => `<i class="${i < ga ? 'a' : 'd'}"></i>`).join('')}</span></div>`;
+          })
+          .join('')
+      : `<div class="empty"><span class="ok">${I('check')}</span><b>Working tree is clean</b><span>Edits you save will show up here.</span></div>`
+  }
+  ${
+    c.length
+      ? `<div style="padding:10px 2px 0;display:grid;gap:7px"><div style="position:relative"><textarea id="cm" class="in" style="height:74px;padding:7px 9px;resize:vertical;display:block" placeholder="What changed, and why?" aria-label="Commit message">${esc(S.msg)}</textarea><span id="cc" class="${first > 72 ? 'bad' : 'mute'}" style="position:absolute;right:9px;bottom:6px;font-size:12px">${first ? first + ' / 72' : ''}</span></div>
+  <button class="btn pri" id="cb" data-do="commit" ${why ? 'disabled' : ''}>Commit ${n ? plural(n, 'file') : ''} to ${esc(S.branch)}</button><span class="hint" id="cw" style="padding:0;text-align:center;min-height:17px">${why}</span></div>`
+      : ''
+  }
+  <div class="sub"><span class="grow">Recent commits</span>${up ? `<button class="btn" data-do="push" style="height:24px;font-size:12px">${I('up')}Push ${up}</button>` : ''}</div>
+  ${S.hist.map((h) => `<div class="row hist ${h[3] ? 'up' : ''}" title="${h[3] ? 'Not pushed yet' : 'On origin'}"><span class="cut">${esc(h[0])}</span><span class="mute" style="font-size:12px">${h[1]}, ${h[2]}${h[3] ? ', not pushed' : ''}</span></div>`).join('')}</div>`;
+        }
+        function pTasks() {
+          return `<div class="ph"><h2>Tasks</h2></div><div class="body">${T.map((t) => `<div class="row" style="height:46px">${t.state === 'run' ? '<span class="spin"></span>' : `<span class="${t.state === 'ok' ? 'ok' : t.state === 'bad' ? 'bad' : 'mute'}" style="display:flex">${I(t.state === 'ok' ? 'check' : t.state === 'bad' ? 'err' : 'tasks')}</span>`}<span class="grow"><span class="cut" style="display:block;color:var(--ink)">${t.name}</span><span class="cut mute" style="display:block;font-size:12px">${t.state === 'run' ? 'Running' : t.state === 'bad' ? 'Failed' : 'Last run ' + t.last}</span></span>${t.state === 'run' ? btn('stopTask', 'stop', 'Stop', { v: t.id }) : btn('runTask', 'play', 'Run ' + t.cmd, { v: t.id })}</div>`).join('')}<p class="hint" style="padding-top:10px">Tasks come from .lumen/tasks.toml and your personal list.</p></div>`;
+        }
+
+        const isF = (k) => !!F[k];
+        let justSaved = null;
+        function rTabs() {
+          $('#tabs').innerHTML =
+            S.tabs
+              .map((k) => {
+                const d = k.startsWith('diff:'),
+                  f = F[k],
+                  n = k === 'settings' ? 'Settings' : d ? k.slice(5).split('/').pop() + ' changes' : f.name,
+                  dup = f && S.tabs.filter((x) => F[x]?.name === n).length > 1;
+                return `<div class="tab ${S.act === k ? 'on' : ''}"><button data-do="tab" data-v="${k}" id="tb-${k}" aria-current="${S.act === k}" title="${esc(f?.path || n)}">${k === 'settings' ? I('gear') : d ? I('diff') : ficon(n)}<span class="cut">${esc(n)}${dup ? ` <span class="mute">${esc(f.path.split('/').at(-2))}</span>` : ''}</span></button><button class="x" data-do="close" data-v="${k}" aria-label="Close ${esc(n)}${f && dirty(f) ? ', unsaved' : ''}">${justSaved === k ? `<span class="tick">${I('check')}</span>` : (f && dirty(f) ? '<span class="dot"></span>' : '') + I('x')}</button></div>`;
+              })
+              .join('') + btn('newFile', 'plus', 'New file');
+          const on = $('.tab.on'),
+            t = $('#tabs');
+          if (on) {
+            if (on.offsetLeft < t.scrollLeft) t.scrollLeft = on.offsetLeft - 6;
+            else if (on.offsetLeft + on.offsetWidth > t.scrollLeft + t.clientWidth)
+              t.scrollLeft = on.offsetLeft + on.offsetWidth - t.clientWidth + 40;
+          }
+        }
+        function rCrumb() {
+          const k = S.act,
+            el = $('#crumb');
+          el.hidden = !k || k === 'settings';
+          if (el.hidden) return;
+          const p = (isF(k) ? k : k.slice(5)).split('/'),
+            f = F[p.join('/')],
+            sy = isF(k) && at(f, car().line);
+          el.innerHTML =
+            p.map((x, i) => `<span class="cut">${esc(x)}</span>`).join('<span>›</span>') +
+            (sy
+              ? `<span>›</span><button class="lnk cut" data-do="symbols" style="color:var(--f)">${esc(sy.kind === 'impl' ? 'impl ' + sy.name : sy.name)}</button>`
+              : '') +
+            '<span class="grow"></span>' +
+            (isF(k)
+              ? `<span class="cut" style="font-size:12px;flex:none;margin-right:6px">${dirty(f) ? 'Unsaved' : f.at ? 'Saved' : ''}</span>${btn('spot', 'spot', 'Spotlight: light only the current function', { key: mod + 'L', on: S.spot })}${btn('find', 'search', 'Find in file', { key: mod + 'F', on: !!S.find })}${f.saved !== f.head ? btn('diff', 'diff', 'Show changes', { v: k }) : ''}`
+              : `<span class="seg"><button data-do="split" data-v="1" aria-pressed="${S.split}">Side by side</button><button data-do="split" aria-pressed="${!S.split}">Inline</button></span>${btn('open', 'file', 'Open file', { v: p.join('/') })}`);
+        }
+
+        const car = () =>
+          (S.car[S.act] ??= { line: S.act === 'src/app/notices.rs' ? 66 : 0, col: 8, pos: null });
+        let CW = 7.8;
+        function rView() {
+          const v = $('#view'),
+            k = S.act;
+          hideHint();
+          closeComp();
+          if (!k) {
+            v.innerHTML = welcome();
+            return;
+          }
+          if (k === 'settings') {
+            put(v, settings());
+            return;
+          }
+          if (k.startsWith('diff:')) {
+            v.innerHTML = `<div class="diff">${diffHtml(F[k.slice(5)].head, F[k.slice(5)].saved, k, S.split)}</div>`;
+            return;
+          }
+          const f = F[k];
+          v.innerHTML = `<div id="code" class="${S.spot ? 'spot' : ''}"><div id="sheet"><div id="gut" aria-hidden="true"></div><div id="txt"><div id="hl" aria-hidden="true"></div><textarea id="ta" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="${esc(f.name)} editor"></textarea></div></div></div><div id="strip" title="Changes, problems and matches in this file"></div><div id="hint" hidden></div><div id="comp" hidden role="listbox"></div>${S.find ? `<div id="find"><input id="fq" class="in" placeholder="Find" aria-label="Find in file" value="${esc(S.find.q)}" autocomplete="off"><span id="fn" class="mute" style="white-space:nowrap;font-size:12px;min-width:52px;text-align:center"></span>${btn('findNext', 'up', 'Previous match', { v: -1 })}${btn('findNext', 'down', 'Next match', { v: 1 })}${btn('find', 'x', 'Close')}</div>` : ''}`;
+          const ta = $('#ta');
+          ta.value = f.text;
+          const c = car();
+          if (c.pos == null) c.pos = posOf(f.text, c.line, c.col);
+          ta.setSelectionRange(c.pos, c.pos);
+          const m = document.createElement('span');
+          m.style.cssText = 'position:absolute;visibility:hidden';
+          m.textContent = '0'.repeat(50);
+          $('#txt').append(m);
+          CW = m.getBoundingClientRect().width / 50;
+          m.remove();
+          rCode();
+          $('#code').scrollTop = S.scroll[k] ?? Math.max(0, c.line * LH() - $('#code').clientHeight * 0.42);
+          strip();
+          $('#code').onscroll = () => {
+            S.scroll[S.act] = $('#code').scrollTop;
+            vp();
+            hideHint();
+            closeComp();
+          };
+        }
+        const LH = () => Number.parseFloat(getComputedStyle(root).getPropertyValue('--lh'));
+        const posOf = (t, l, c = 0) => {
+          let p = 0;
+          const L = t.split('\n');
+          for (let i = 0; i < Math.min(l, L.length - 1); i++) p += L[i].length + 1;
+          return p + Math.min(c, L[Math.min(l, L.length - 1)].length);
+        };
+        /* Marks matches in highlighted HTML, leaving the tags alone. */
+        function markText(html, q) {
+          const mark = (t) => t.replace(rx(esc(q)), (x) => `<mark>${x}</mark>`);
+          return html
+            .split('<')
+            .map((part, i) => {
+              if (!i) return mark(part);
+              const e = part.indexOf('>') + 1;
+              return part.slice(0, e) + mark(part.slice(e));
+            })
+            .join('<');
+        }
+        function rCode() {
+          const f = F[S.act];
+          if (!f || !$('#hl')) return;
+          const L = f.text.split('\n'),
+            c = car(),
+            ds = diags(f),
+            sy = S.spot && at(f, c.line);
+          const chg = {};
+          let del = false;
+          diffLines(f.head, f.text).forEach((d) => {
+            if (d.k === '-') del = true;
+            else if (d.k === '+') chg[d.n - 1] = del ? 'chg' : 'add';
+            else del = false;
+          });
+          const q = S.find?.q ? rx(S.find.q) : null;
+          $('#gut').innerHTML = L.map(
+            (_, i) =>
+              `<div class="${i === c.line ? 'cur' : ''} ${chg[i] || ''} ${sy && i >= sy.line && i <= sy.end ? 'in-spot' : ''}">${i + 1}</div>`,
+          ).join('');
+          $('#hl').innerHTML = L.map((l, i) => {
+            const d = ds.find((x) => x.line === i);
+            let h = hl(l, f.path);
+            if (d?.word) h = h.replace(new RegExp(`\\b${d.word}\\b`), `<span class="sq">${d.word}</span>`);
+            if (q && q.test(l)) {
+              q.lastIndex = 0;
+              h = markText(h, S.find.q);
+            }
+            const lens = d
+              ? `<span class="lens d ${d.sev === 'bad' ? 'e' : ''}">${esc(d.t)}${d.fix ? `<button tabindex="-1" data-do="fix" data-v="${f.path}:${i}">Fix</button>` : d.show ? '<button tabindex="-1" data-do="dock" data-v="tests">Show</button>' : ''}</span>`
+              : i === c.line && S.set.blame && l.trim()
+                ? `<span class="lens b">${chg[i] ? 'You, not committed yet' : 'You, 5 days ago: Release v0.6.5'}</span>`
+                : '';
+            return `<div class="${i === c.line ? 'cur' : ''} ${sy && i >= sy.line && i <= sy.end ? 'in-spot' : ''}">${h || ' '}${lens}</div>`;
+          }).join('');
+          $('#ta').style.minWidth = (Math.max(...L.map((l) => l.length)) + 8) * CW + 'px';
+          S._m = { chg, ds, q, L };
+        }
+        function strip() {
+          const s = $('#strip');
+          if (!s || !S._m) return;
+          const { chg, ds, q, L } = S._m,
+            y = (i) => `top:${(i / L.length) * 100}%`;
+          s.innerHTML =
+            '<i class="vp"></i>' +
+            Object.keys(chg)
+              .map(
+                (i) =>
+                  `<i style="${y(i)};background:var(${chg[i] === 'add' ? '--ok' : '--act'});opacity:.7"></i>`,
+              )
+              .join('') +
+            (q
+              ? L.map((l, i) => {
+                  q.lastIndex = 0;
+                  return q.test(l) ? `<i style="${y(i)};background:var(--lamp)"></i>` : '';
+                }).join('')
+              : '') +
+            ds
+              .map(
+                (d) => `<i style="${y(d.line)};background:var(${d.sev === 'bad' ? '--bad' : '--warn'})"></i>`,
+              )
+              .join('');
+          vp();
+        }
+        function vp() {
+          const c = $('#code'),
+            v = $('#strip .vp');
+          if (!v) return;
+          const h = S._m.L.length * LH();
+          v.style.top = Math.min(100, (c.scrollTop / h) * 100) + '%';
+          v.style.height =
+            Math.max(3, Math.min(100 - Math.min(100, (c.scrollTop / h) * 100), (c.clientHeight / h) * 100)) +
+            '%';
+        }
+        function diffHtml(a, b, key, split, tight) {
+          const D = diffLines(a, b),
+            R = [];
+          D.forEach((d, i) => {
+            const near = D.slice(Math.max(0, i - 3), i + 4).some((x) => x.k !== ' ');
+            if (near) R.push(d);
+            else if (R.at(-1)?.skip) R.at(-1).skip++;
+            else R.push({ skip: 1 });
+          });
+          const p = key.replace('diff:', ''),
+            sk = (r) => `<div class="skip">${plural(r.skip, 'unchanged line')}</div>`,
+            c = (n, t, k) =>
+              `<span class="no ${k}">${n ?? ''}</span><span class="${k}">${t == null ? '' : hl(t, p)}</span>`;
+          if (tight) {
+            const z = R.filter((r) => !r.skip && r.t.trim()),
+              n = Math.min(...z.map((r) => r.t.match(/^ */)[0].length));
+            return `<div class="g t">${R.filter((r) => !r.skip)
+              .map((r) => {
+                const k = r.k === '+' ? 'a' : r.k === '-' ? 'd' : '';
+                return `<span class="no ${k}">${r.n ?? r.o}</span><span class="${k}">${hl(r.t.slice(n), p)}</span>`;
+              })
+              .join('')}</div>`;
+          }
+          if (!split)
+            return `<div class="g u">${R.map((r) => (r.skip ? sk(r) : `<span class="no ${r.k === '+' ? 'a' : r.k === '-' ? 'd' : ''}">${r.o && r.k !== '+' ? r.o : ''}</span><span class="no ${r.k === '+' ? 'a' : r.k === '-' ? 'd' : ''}">${r.n && r.k !== '-' ? r.n : ''}</span><span class="${r.k === '+' ? 'a' : r.k === '-' ? 'd' : ''}">${r.k} ${hl(r.t, p)}</span>`)).join('')}</div>`;
+          let o = '',
+            i = 0;
+          while (i < R.length) {
+            if (R[i].skip) {
+              o += sk(R[i++]);
+              continue;
+            }
+            if (R[i].k === ' ') {
+              o += c(R[i].o, R[i].t, '') + c(R[i].n, R[i].t, '');
+              i++;
+              continue;
+            }
+            const x = [],
+              y = [];
+            while (R[i] && !R[i].skip && R[i].k !== ' ') (R[i].k === '-' ? x : y).push(R[i++]);
+            for (let j = 0; j < Math.max(x.length, y.length); j++)
+              o += c(x[j]?.o, x[j]?.t, x[j] ? 'd' : 'v') + c(y[j]?.n, y[j]?.t, y[j] ? 'a' : 'v');
+          }
+          return `<div class="g">${o}</div>`;
+        }
+        function welcome() {
+          const r = (d, ic, l, k, v = '') =>
+            `<button class="row" data-do="${d}" data-v="${v}">${I(ic)}<span class="grow cut">${l}</span>${k ? `<kbd>${k}</kbd>` : ''}</button>`;
+          return `<div class="page"><div><div class="hero">${LOGO(56)}<div><h2>lumen-editor</h2><p class="mute">${plural(changed().length, 'changed file')} on ${esc(S.branch)}</p></div></div><div class="two"><div><h3>Start</h3>${r('palette', 'search', 'Go to a file or command', mod + 'K')}${r('newFile', 'newf', 'New file')}${r('side', 'search', 'Search the project', '', 'search')}${r('agents', 'agent', 'Work with an agent', mod + shf + 'A')}</div><div><h3>Pick up where you left off</h3>${Object.keys(
+            F,
+          )
+            .slice(0, 4)
+            .map((p) => r('open', 'file', esc(p), '', p))
+            .join('')}</div></div></div></div>`;
+        }
+        function settings() {
+          const m = (k) =>
+            S.set[k] !== DEF[k]
+              ? `<button class="mod" data-do="reset" data-v="${k}">Changed. Reset</button>`
+              : '';
+          const o = (k, l, d, c) =>
+              `<div class="opt"><div><b style="font-weight:500">${l}</b>${m(k)}<div class="mute">${d}</div></div>${c}</div>`,
+            tg = (k, l) =>
+              `<input type="checkbox" class="tog" id="s-${k}" data-chk="set" data-v="${k}" aria-label="${l}" ${S.set[k] ? 'checked' : ''}>`;
+          return `<div class="page"><div><div style="display:flex;align-items:center;margin-bottom:16px"><h2 style="font-size:22px;font-weight:600;flex:1">Settings</h2><span class="mute">Changes apply as you make them</span></div>
+  <div class="set"><h3>Theme${m('theme')}</h3><div class="themes">${[
+    ['night', 'Night'],
+    ['day', 'Day'],
+    ['contrast', 'High contrast'],
+  ]
+    .map(
+      ([id, n]) =>
+        `<button data-do="theme" data-v="${id}" id="th-${id}" aria-pressed="${S.set.theme === id}"><span class="pv" data-theme="${id}"><div style="width:28%"><i style="background:var(--lamp);width:70%"></i><i style="background:var(--mute);width:90%"></i><i style="background:var(--mute);width:60%"></i></div><div style="flex:1"><i style="background:var(--k);width:35%"></i><i style="background:var(--f);width:62%"></i><i style="background:var(--s);width:48%"></i><i style="background:var(--t);width:30%"></i></div></span><span class="nm">${n}</span></button>`,
+    )
+    .join('')}</div></div>
+  <div class="set"><h3>Layout and text</h3>${o('density', 'Row height', 'How tightly lists and trees are packed.', `<span class="seg">${['compact', 'roomy'].map((d) => `<button data-do="density" data-v="${d}" id="dn-${d}" aria-pressed="${S.set.density === d}">${d === 'compact' ? 'Compact' : 'Roomy'}</button>`).join('')}</span>`)}${o('font', 'Editor text size', 'Applies to the editor and scales line height with it.', `<span style="display:flex;gap:10px;align-items:center"><input type="range" id="s-font" min="11" max="19" value="${S.set.font}" aria-label="Editor text size"><span id="fv" style="width:38px">${S.set.font} px</span></span>`)}${o('blame', 'Who changed this line', 'Shows the author at the end of the current line.', tg('blame', 'Who changed this line'))}</div>
+  <div class="set"><h3>Feedback</h3>${o('quiet', 'Keep routine results quiet', 'Saves and formats report in the status line only. Turn off to also get a toast.', tg('quiet', 'Keep routine results quiet'))}${o('motion', 'Interface motion', 'Your system’s reduce motion setting always wins.', tg('motion', 'Interface motion'))}</div></div></div>`;
+        }
+
+        function rDock() {
+          const n = allDiags().length,
+            run = T.some((t) => t.state === 'run'),
+            f = S.tests?.fail;
+          $('#dtabs').innerHTML =
+            [
+              ['term', 'Terminal', run ? '<span class="spin"></span>' : ''],
+              ['problems', 'Problems', n ? `<span class="badge">${n}</span>` : ''],
+              [
+                'tests',
+                'Tests',
+                S.tests
+                  ? S.tests.done
+                    ? f
+                      ? '<span class="badge bad">1</span>'
+                      : `<span class="ok" style="display:flex">${I('check')}</span>`
+                    : '<span class="spin"></span>'
+                  : '',
+              ],
+            ]
+              .map(
+                ([k, l, x]) =>
+                  `<button role="tab" class="lit" id="dk-${k}" data-do="dock" data-v="${k}" aria-selected="${S.dock === k}">${l}${x}</button>`,
+              )
+              .join('') +
+            '<span class="grow"></span>' +
+            (S.dock === 'term' ? btn('clearTerm', 'trash', 'Clear terminal') : '') +
+            btn('toggleDock', 'x', 'Close dock', { key: mod + 'J' });
+          const b = $('#dbody');
+          if (S.dock === 'term') {
+            const v = $('#ti')?.value || '';
+            put(
+              b,
+              `<div class="term">${term.map((t, i) => `<div class="block ${t.run ? 'run' : t.code ? 'bad0' : 'ok0'}"><div class="h"><span style="color:var(--lamp-text)">❯</span><b>${esc(t.cmd)}</b><span class="tm">${t.run ? 'running' : t.code ? 'failed, ' + t.tm : t.tm}</span></div>${esc(t.out)}</div>`).join('')}<form data-form="term"><span style="color:var(--lamp-text)">❯</span><input id="ti" aria-label="Terminal input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Try help" value="${esc(v)}"></form></div>`,
+            );
+            b.scrollTop = 1e6;
+          }
+          if (S.dock === 'problems') {
+            const d = allDiags();
+            put(
+              b,
+              d.length
+                ? d
+                    .map(
+                      (x) =>
+                        `<button class="row" data-do="goto" data-v="${x.f.path}:${x.line}"><span class="${x.sev}" style="display:flex">${I(x.sev === 'bad' ? 'err' : 'warn')}</span><span class="cut" style="color:var(--ink)">${esc(x.t)}</span><span class="mute cut">${esc(x.f.path)}:${x.line + 1}</span></button>`,
+                    )
+                    .join('')
+                : `<div class="empty"><span class="ok">${I('check')}</span><b>No problems found</b><span>rust-analyzer checked ${plural(Object.keys(F).filter((p) => p.endsWith('.rs')).length, 'file')}.</span></div>`,
+            );
+          }
+          if (S.dock === 'tests') {
+            const t = S.tests;
+            put(
+              b,
+              !t
+                ? `<div class="empty"><b>No test run yet</b><span>Each test shows up as a square while it runs.</span><button class="btn pri" data-do="runTask" data-v="test">${I('play')}Run tests</button></div>`
+                : `<div style="display:flex;gap:12px;align-items:center"><b>${t.done ? (t.fail ? '1 failed, 131 passed' : '132 passed') : `${t.n} of 132`}</b><span class="mute">cargo test --workspace</span><span class="grow"></span>${t.done ? `<button class="btn" data-do="runTask" data-v="test">Run again</button>` : `<button class="btn" data-do="stopTask" data-v="test">Stop</button>`}</div><div class="cells" role="img" aria-label="${t.n} of 132 tests finished">${Array.from({ length: 132 }, (_, i) => `<i class="${i < t.n ? (t.fail && i === 87 ? 'f1' : 'p1') : ''}"></i>`).join('')}</div>${t.done && t.fail ? `<div class="fail"><b>information_fades_after_five_seconds</b><span class="mono">opacity at 5.2 s: expected 0.50, got 0.96</span><span style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-do="gotoFail">Open opacity()</button><button class="btn pri" data-do="agentFix">Ask Claude to fix it</button></span></div>` : ''}`,
+            );
+          }
+        }
+
+        function rAgent() {
+          const c = chat[S.sess];
+          put(
+            $('#asw'),
+            Object.entries(chat)
+              .map(
+                ([k, v]) =>
+                  `<button role="tab" class="lit" id="as-${k}" data-do="sess" data-v="${k}" aria-selected="${S.sess === k}">${v.state === 'work' ? '<span class="spin"></span>' : `<span class="who" style="background:var(${v.col})"></span>`}<span class="cut grow">${v.name}</span>${v.state === 'ask' ? '<span class="lampdot" title="Waiting for you"></span>' : ''}</button>`,
+              )
+              .join('') + btn('agents', 'x', 'Close agents'),
+          );
+          const el = $('#log');
+          const openD = [...el.querySelectorAll('details')].map((d) => d.open);
+          el.innerHTML =
+            c.items
+              .map((m, i) =>
+                ({
+                  me: () => `<div class="me">${esc(m.t)}</div>`,
+                  say: () => `<div class="say">${esc(m.t)}</div>`,
+                  tools: () =>
+                    `<details class="tools"><summary>${I('chev', 'twist')}${esc(m.t)}</summary><ul>${m.l.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>`,
+                  plan: () =>
+                    `<div class="card ${m.at < 0 ? 'ask' : ''}"><div class="hd">${esc(m.title)}<small>${m.at < 0 ? 'Plan to review' : m.at < m.steps.length ? `${m.at + 1} of ${m.steps.length}` : 'Done'}</small></div><ol class="steps">${m.steps.map((s, j) => `<li class="${j < m.at ? 'done' : j === m.at ? 'now' : ''}"><span>${j < m.at ? `<span class="ok" style="display:flex">${I('check')}</span>` : j === m.at ? '<span class="spin"></span>' : '<span class="o"></span>'}</span><span>${esc(s)}</span></li>`).join('')}</ol>${m.at < 0 ? `<div class="ft"><button class="btn pri" data-do="approve">Approve plan</button><button class="btn" data-do="revise">Suggest a change</button></div>` : '<div style="height:9px"></div>'}</div>`,
+                  edits: () =>
+                    `<div class="card ${m.st ? '' : 'ask'}"><div class="hd">${plural(m.e.length, 'file')} ${m.st === 'kept' ? 'changed' : m.st === 'no' ? 'left alone' : 'to review'}<small class="${m.st === 'kept' ? 'ok' : ''}">${m.st === 'kept' ? 'Kept' : m.st === 'no' ? 'Rejected' : 'Not applied yet'}</small></div>${m.e.map((e) => `<div class="fn">${ficon(e.p)}<span class="cut">${esc(e.p)}</span></div>${m.st ? '' : `<div class="diff">${diffHtml(e.a, e.b, e.p, false, true)}</div>`}`).join('')}${m.st ? '' : `<div class="ft"><button class="btn pri" data-do="keep" data-v="${i}">Keep changes</button><button class="btn" data-do="reject" data-v="${i}">Reject</button></div>`}</div>`,
+                  q: () =>
+                    `<div class="card ${m.a ? '' : 'ask'}"><div class="hd">${esc(m.t)}</div>${m.a ? `<div style="padding:0 12px 10px" class="mute">You chose ${esc(m.a)}</div>` : m.o.map((o) => `<button class="pick" data-do="answer" data-v="${esc(o[0])}"><span>${esc(o[0])}<small>${esc(o[1])}</small></span></button>`).join('') + '<div style="height:6px"></div>'}</div>`,
+                })[m.k](),
+              )
+              .join('') +
+            (c.state === 'work' && !c.items.some((m) => m.k === 'plan' && m.at >= 0 && m.at < m.steps.length)
+              ? '<div class="mute" style="display:flex;gap:8px;align-items:center"><span class="spin"></span>Thinking</div>'
+              : '');
+          el.querySelectorAll('details').forEach((d, i) => (d.open = !!openD[i]));
+          el.scrollTop = 1e6;
+          const val = $('#msg')?.value || '',
+            ref = isF(S.act) ? F[S.act].name : null;
+          put(
+            $('#cmp'),
+            `<div class="box"><textarea id="msg" placeholder="Message ${c.name}" aria-label="Message ${c.name}">${esc(val)}</textarea><div class="ctl">${ref ? `<span class="ref" title="The open file is shared as context">${I('file')}<span class="cut">${esc(ref)}</span></span>` : ''}<span class="grow"></span>${c.state === 'work' ? `<button class="btn" data-do="stopAgent">${I('stop')}Stop</button>` : `<button class="btn pri" data-do="send" aria-label="Send" data-tip="Send" data-key="Enter" style="width:32px;padding:0">${I('send')}</button>`}</div></div>`,
+          );
+        }
+
+        function rPulse() {
+          const j = S.jobs[0],
+            d = allDiags(),
+            e = d.filter((x) => x.sev === 'bad').length,
+            w = d.length - e,
+            c = S.act && isF(S.act) ? car() : null;
+          const l = j
+            ? `<span class="spin"></span><span>${esc(j.label)}</span><span class="meter"><i style="width:${j.pct * 100}%"></i></span>${S.jobs.length > 1 ? `<span>+${S.jobs.length - 1}</span>` : ''}`
+            : pulseMsg
+              ? `<span class="${pulseMsg.cls}" style="display:flex">${I(pulseMsg.ic)}</span><span style="color:var(--ink)">${esc(pulseMsg.t)}</span>`
+              : S.offline
+                ? `<span class="warn" style="display:flex">${I('warn')}</span>Offline`
+                : 'Ready';
+          put(
+            $('#pulse'),
+            `<button data-do="activity" id="pa" data-tip="Activity">${l}</button><button data-do="dock" data-v="problems" id="pp" aria-label="${plural(e, 'error')}, ${plural(w, 'warning')}"><span class="${e ? 'bad' : ''}" style="display:flex;gap:4px;align-items:center">${I('err')}${e}</span><span class="${w ? 'warn' : ''}" style="display:flex;gap:4px;align-items:center">${I('warn')}${w}</span></button><span class="grow"></span>${c ? `<button data-do="palette" data-v=":" class="opt1" id="pl1" data-tip="Go to line">Line ${c.line + 1}, column ${c.col + 1}</button><button class="opt2" data-do="lsp" id="pl2">rust-analyzer</button>` : ''}${btn('toggleSide', 'side', 'Toggle sidebar', { key: mod + 'B' })}${btn('toggleDock', 'dock', 'Toggle dock', { key: mod + 'J' })}<button data-do="guide" id="pg" style="color:var(--lamp-text);font-weight:600">${I('book')}Mock guide</button>`,
+          );
+        }
+        const all = () => {
+          rTop();
+          rSide();
+          rTabs();
+          rCrumb();
+          rView();
+          rDock();
+          rAgent();
+          rPulse();
+        };
+        const soft = () => {
+          rTop();
+          if (S.side !== 'search') rSide();
+          rTabs();
+          rCrumb();
+          rDock();
+          rPulse();
+        };
+
+        /* ═════════ Workflows ═════════ */
+        const show = (p, on) => {
+          app.classList.toggle('no-' + p, !on);
+          rTop();
+        };
+        function openTab(k) {
+          if (!S.tabs.includes(k)) S.tabs.splice(S.act ? S.tabs.indexOf(S.act) + 1 : S.tabs.length, 0, k);
+          S.act = k;
+          S.find = null;
+          rTabs();
+          rCrumb();
+          rView();
+          rSide();
+          rPulse();
+          rAgent();
+        }
+        function gotoLine(p, line) {
+          openTab(p);
+          const f = F[p];
+          S.car[p] = {
+            line,
+            col: 0,
+            pos: posOf(f.text, line) + (f.text.split('\n')[line]?.match(/^\s*/)[0].length || 0),
+          };
+          S.car[p].col = S.car[p].pos - posOf(f.text, line);
+          delete S.scroll[p];
+          rView();
+          rCrumb();
+          rPulse();
+          $('#ta')?.focus({ preventScroll: true });
+        }
+        function setText(p, t, save) {
+          const f = F[p];
+          f.text = t;
+          if (save) {
+            f.saved = t;
+            f.at = Date.now();
+          }
+          if (S.act === p || S.act === 'diff:' + p) {
+            const c = S.car[p];
+            if (c) c.pos = null;
+            rView();
+          }
+          soft();
+        }
+        function done(k) {
+          S.did.add(k);
+        }
+        function drop(k) {
+          const i = S.tabs.indexOf(k);
+          if (i < 0) return;
+          S.tabs.splice(i, 1);
+          if (S.act === k) S.act = S.tabs[Math.min(i, S.tabs.length - 1)] || null;
+          rTabs();
+          rCrumb();
+          rView();
+          rSide();
+          rPulse();
+        }
+        function applySet() {
+          root.dataset.theme = S.set.theme;
+          root.dataset.density = S.set.density;
+          root.dataset.motion = S.set.motion ? 'on' : 'off';
+          root.style.setProperty('--code', S.set.font + 'px');
+          root.style.setProperty('--lh', Math.round(S.set.font * 1.62) + 'px');
+          persist();
+        }
+        const steps = (p, edits, c) => {
+          for (const e of edits) {
+            const f = F[e.p];
+            if (!f || !f.text.includes(e.find)) return null;
+            e.a = f.text;
+            e.b = f.text.replace(e.find, e.rep);
+          }
+          return edits;
+        };
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        let agentRun = 0;
+        const live = (id) => id === agentRun;
+        async function say(c, t) {
+          const m = { k: 'say', t: '' };
+          c.items.push(m);
+          const id = agentRun;
+          for (const w of t.split(' ')) {
+            if (!live(id)) return false;
+            m.t += (m.t ? ' ' : '') + w;
+            if (chat[S.sess] === c) rAgent();
+            await wait(32);
+          }
+          return live(id);
+        }
+
+        const A = {
+          side(v) {
+            S.side = v;
+            show('side', true);
+            rSide();
+            if (v === 'search') $('#sq').focus();
+          },
+          folder(v) {
+            S.open.has(v) ? S.open.delete(v) : S.open.add(v);
+            S.sel = v;
+            rSide();
+          },
+          collapse() {
+            S.open.clear();
+            rSide();
+          },
+          open(v) {
+            openTab(v);
+          },
+          tab(v) {
+            openTab(v);
+          },
+          goto(v, el) {
+            const i = v.lastIndexOf(':');
+            if (el?.dataset.q) S.find = { q: S.q };
+            const q = S.find;
+            gotoLine(v.slice(0, i), +v.slice(i + 1));
+            if (el?.dataset.q) {
+              S.find = q;
+              rCode();
+              strip();
+            }
+          },
+          close(v) {
+            const f = F[v];
+            if (f && dirty(f))
+              ask({
+                t: `Save changes to ${f.name}?`,
+                p: 'If you don’t save, your edits since the last save are lost.',
+                as: [
+                  [
+                    'Don’t save',
+                    () => {
+                      f.text = f.saved;
+                      drop(v);
+                      soft();
+                    },
+                  ],
+                  ['Cancel'],
+                  [
+                    'Save',
+                    () => {
+                      A.save(v);
+                      drop(v);
+                    },
+                    'pri',
+                    1,
+                  ],
+                ],
+              });
+            else drop(v);
+          },
+          save(v) {
+            const k = v || S.act,
+              f = F[k];
+            if (!f) return;
+            if (!dirty(f)) {
+              pulse(`${f.name} is already saved`, 'info', 'mute');
+              return;
+            }
+            f.saved = f.text;
+            f.at = Date.now();
+            justSaved = k;
+            setTimeout(() => {
+              justSaved = null;
+              rTabs();
+            }, 1100);
+            soft();
+            S.set.quiet ? pulse(`Saved ${f.name}`) : toast({ sev: 'ok', t: `Saved ${f.name}` });
+            done('save');
+          },
+          newFile() {
+            show('side', true);
+            S.side = 'files';
+            const d = S.act && isF(S.act) ? S.act.split('/').slice(0, -1).join('/') : '';
+            d.split('/').reduce((a, x) => {
+              const p = a ? a + '/' + x : x;
+              S.open.add(p);
+              return p;
+            }, '');
+            S.edit = { new: d };
+            rSide();
+          },
+          rename(v) {
+            S.edit = { ren: v };
+            rSide();
+          },
+          fileMenu(v, el) {
+            pop(
+              el,
+              `<button class="row" data-do="open" data-v="${v}">${I('file')}Open</button><button class="row" data-do="rename" data-v="${v}">${I('more')}Rename</button><button class="row" data-do="copyPath" data-v="${v}">${I('files')}Copy path</button><hr><button class="row bad" data-do="trash" data-v="${v}">${I('trash')}Move to Trash</button>`,
+              190,
+            );
+          },
+          async copyPath(v) {
+            try {
+              await navigator.clipboard.writeText(v);
+              pulse('Path copied');
+            } catch {
+              pulse('Could not reach the clipboard', 'warn', 'warn');
+            }
+          },
+          trash(v) {
+            const f = F[v];
+            ask({
+              t: `Move ${f.name} to Trash?`,
+              p: dirty(f)
+                ? 'It has unsaved edits. You can undo right after, or restore the saved version from Trash.'
+                : 'You can undo right after, or restore it from Trash later.',
+              as: [
+                ['Cancel', null, '', 1],
+                [
+                  'Move to Trash',
+                  () => {
+                    const was = S.tabs.slice();
+                    delete F[v];
+                    drop('diff:' + v);
+                    drop(v);
+                    soft();
+                    toast({
+                      sev: 'ok',
+                      t: `${f.name} moved to Trash`,
+                      as: [
+                        [
+                          'Undo',
+                          () => {
+                            F[v] = f;
+                            S.tabs = was.filter((x) => isF(x) || S.tabs.includes(x));
+                            S.fresh = v;
+                            soft();
+                            pulse(`Restored ${f.name}`);
+                          },
+                        ],
+                      ],
+                    });
+                    done('trash');
+                  },
+                  'dng',
+                ],
+              ],
+            });
+          },
+          case() {
+            S.cs = !S.cs;
+            rSide();
+          },
+          replaceAll() {
+            const h = hits();
+            if (!h.length) return;
+            const old = h.map((x) => [x.f.path, x.f.text]),
+              n = h.reduce((a, x) => a + (x.f.text.match(rx(S.q, S.cs)) || []).length, 0);
+            h.forEach((x) => {
+              x.f.text = x.f.text.replace(rx(S.q, S.cs), () => S.rep);
+            });
+            rView();
+            rHits();
+            soft();
+            toast({
+              sev: 'ok',
+              t: `Replaced ${plural(n, 'match').replace('matchs', 'matches')} in ${plural(h.length, 'file')}`,
+              p: 'The files are edited but not saved yet.',
+              as: [
+                [
+                  'Undo',
+                  () => {
+                    old.forEach(([p, t]) => {
+                      if (F[p]) F[p].text = t;
+                    });
+                    rView();
+                    rHits();
+                    soft();
+                    pulse('Replacement undone');
+                  },
+                ],
+              ],
+            });
+          },
+          stageAll() {
+            const c = changed();
+            S.staged = S.staged.size === c.length ? new Set() : new Set(c.map((f) => f.path));
+            rSide();
+          },
+          diff(v) {
+            openTab('diff:' + v);
+            done('diff');
+          },
+          split(v) {
+            S.split = !!v;
+            rView();
+            rCrumb();
+          },
+          discard(v) {
+            const f = F[v];
+            ask({
+              t: `Discard changes to ${f.name}?`,
+              p: 'The file goes back to the last commit.',
+              as: [
+                ['Cancel', null, '', 1],
+                [
+                  'Discard changes',
+                  () => {
+                    const o = [f.text, f.saved];
+                    f.text = f.saved = f.head;
+                    drop('diff:' + v);
+                    rView();
+                    soft();
+                    toast({
+                      sev: 'ok',
+                      t: `Discarded changes to ${f.name}`,
+                      as: [
+                        [
+                          'Undo',
+                          () => {
+                            [f.text, f.saved] = o;
+                            rView();
+                            soft();
+                          },
+                        ],
+                      ],
+                    });
+                  },
+                  'dng',
+                ],
+              ],
+            });
+          },
+          commit() {
+            const m = S.msg.trim().split('\n')[0],
+              fs = [...S.staged],
+              heads = fs.map((p) => F[p].head),
+              n = fs.length;
+            if (!n || !m) return;
+            fs.forEach((p) => {
+              F[p].head = F[p].saved;
+              drop('diff:' + p);
+            });
+            const h = [m, 'You', 'just now', 1],
+              msg = S.msg;
+            S.hist.unshift(h);
+            S.msg = '';
+            S.staged.clear();
+            rView();
+            soft();
+            done('commit');
+            toast({
+              sev: 'ok',
+              t: `Committed ${plural(n, 'file')}`,
+              p: m,
+              as: [
+                [
+                  'Undo',
+                  () => {
+                    if (!h[3]) return pulse('Already pushed, so it can’t be undone here', 'warn', 'warn');
+                    fs.forEach((p, i) => {
+                      if (F[p]) F[p].head = heads[i];
+                      S.staged.add(p);
+                    });
+                    S.hist = S.hist.filter((x) => x !== h);
+                    S.msg = msg;
+                    rView();
+                    soft();
+                    pulse('Commit undone, message kept');
+                  },
+                ],
+                ['Push', () => A.push()],
+              ],
+            });
+          },
+          push() {
+            const n = S.hist.filter((h) => h[3]).length;
+            if (!n) return pulse('Nothing to push', 'info', 'mute');
+            if (S.jobs.some((j) => j.push)) return;
+            const j = job(`Pushing ${plural(n, 'commit')}`, S.offline ? 1300 : 1900, () => {
+              if (S.offline)
+                return toast({
+                  key: 'push',
+                  sev: 'bad',
+                  t: 'Couldn’t reach origin',
+                  p: 'You appear to be offline. Your commits are safe on this machine.',
+                  as: [
+                    [
+                      'Try again',
+                      () => {
+                        S.offline = false;
+                        A.push();
+                      },
+                    ],
+                  ],
+                });
+              S.hist.forEach((h) => (h[3] = 0));
+              soft();
+              toast({
+                key: 'push',
+                sev: 'ok',
+                t: `Pushed ${plural(n, 'commit')}`,
+                p: `${S.branch} is up to date with origin.`,
+              });
+            });
+            j.push = 1;
+          },
+          branches(v, el) {
+            pop(
+              el,
+              `<h3>Switch branch</h3>${S.branches.map((b) => `<button class="row" data-do="branch" data-v="${b}">${b === S.branch ? '<span class="lampdot"></span>' : '<span style="width:8px"></span>'}<span class="cut grow">${b}</span></button>`).join('')}<hr><button class="row" data-do="push">${I('up')}Push</button>`,
+            );
+          },
+          branch(v) {
+            if (v === S.branch) return;
+            const un = Object.values(F).filter(dirty).length;
+            const go = () =>
+              job(`Switching to ${v}`, 700, () => {
+                const o = S.branch;
+                S.branch = v;
+                soft();
+                toast({
+                  sev: 'ok',
+                  t: `On ${v}`,
+                  p: changed().length ? 'Your uncommitted changes came with you.' : '',
+                  as: [['Go back', () => A.branch(o)]],
+                });
+              });
+            un
+              ? ask({
+                  t: 'You have unsaved files',
+                  p: `${plural(un, 'file')} will be saved before switching to ${v}.`,
+                  as: [
+                    ['Cancel'],
+                    [
+                      'Save and switch',
+                      () => {
+                        Object.values(F).forEach((f) => (f.saved = f.text));
+                        go();
+                      },
+                      'pri',
+                      1,
+                    ],
+                  ],
+                })
+              : go();
+          },
+          projects(v, el) {
+            pop(
+              el,
+              `<h3>Recent projects</h3>${['lumen-editor', 'lumen-site', 'cosmic-shaper'].map((p, i) => `<button class="row" data-do="project" data-v="${p}">${i ? '<span style="width:8px"></span>' : '<span class="lampdot"></span>'}${p}</button>`).join('')}`,
+              220,
+            );
+          },
+          project(v) {
+            v === 'lumen-editor' ||
+              toast({
+                sev: 'info',
+                t: 'Only lumen-editor has files in this mock',
+                p: `In the app, ${v} would open here with its own tabs and layout.`,
+              });
+          },
+          taskMenu(v, el) {
+            pop(
+              el,
+              `<h3>Run button starts</h3>${T.map((t) => `<button class="row" data-do="pickTask" data-v="${t.id}">${t.id === S.task ? '<span class="lampdot"></span>' : '<span style="width:8px"></span>'}<span class="grow">${t.name}</span></button>`).join('')}`,
+              230,
+            );
+          },
+          pickTask(v) {
+            S.task = v;
+            rTop();
+          },
+          runTask(v) {
+            const t = T.find((x) => x.id === v);
+            if (t.state === 'run') return;
+            const un = Object.values(F).filter(dirty);
+            un.forEach((f) => {
+              f.saved = f.text;
+            });
+            document.querySelectorAll('.toast[data-key=run]').forEach((x) => x.remove());
+            t.state = 'run';
+            const e = {
+              cmd: t.cmd,
+              out: un.length ? `Saved ${plural(un.length, 'file')} first\n` : '',
+              run: 1,
+            };
+            term.push(e);
+            show('dock', true);
+            if (v === 'test') {
+              S.tests = { n: 0, done: false, fail: false };
+              S.dock = 'tests';
+              done('test');
+            } else S.dock = 'term';
+            soft();
+            const errs = () => allDiags().filter((d) => d.sev === 'bad' && !d.show);
+            const willFail = /age - STATUS_SECS\) \/ STATUS_SECS/.test(F['src/app/notices.rs']?.text || '');
+            t.job = job(
+              v === 'test' ? 'Testing' : t.name,
+              t.ms,
+              () => {
+                const er = errs();
+                e.run = 0;
+                e.tm = (t.ms / 1000).toFixed(1) + ' s';
+                t.last = e.tm;
+                if (er.length) {
+                  e.code = 1;
+                  t.state = 'bad';
+                  e.out += `error: ${er[0].t}\n  --> ${er[0].f.path}:${er[0].line + 1}`;
+                  if (v === 'test') S.tests = null;
+                  S.dock = 'problems';
+                  soft();
+                  toast({
+                    key: 'run',
+                    sev: 'bad',
+                    t: `${t.name} failed to build`,
+                    p: er[0].t,
+                    as: [['Go to error', () => gotoLine(er[0].f.path, er[0].line)]],
+                  });
+                  return;
+                }
+                if (v === 'test') {
+                  S.tests = { n: 132, done: true, fail: willFail };
+                  e.code = willFail ? 1 : 0;
+                  t.state = willFail ? 'bad' : 'ok';
+                  e.out += willFail
+                    ? 'test information_fades_after_five_seconds ... FAILED\n131 passed; 1 failed'
+                    : '132 passed; 0 failed';
+                  soft();
+                  rCode();
+                  strip();
+                  willFail
+                    ? toast({
+                        key: 'run',
+                        sev: 'bad',
+                        t: '1 of 132 tests failed',
+                        p: 'information_fades_after_five_seconds',
+                        as: [
+                          ['Show', () => A.dock('tests')],
+                          ['Ask Claude', () => A.agentFix()],
+                        ],
+                      })
+                    : toast({ key: 'run', sev: 'ok', t: 'All 132 tests passed' });
+                } else {
+                  t.state = 'ok';
+                  e.out += 'Finished without errors';
+                  soft();
+                  toast({ key: 'run', sev: 'ok', t: `${t.name} finished`, p: `Took ${e.tm}.` });
+                }
+              },
+              (p) => {
+                if (v === 'test' && S.tests && !S.tests.done) {
+                  S.tests.n = Math.floor(p * 132);
+                  S.tests.fail = willFail && S.tests.n > 87;
+                  if (S.dock === 'tests') rDock();
+                }
+              },
+            );
+          },
+          stopTask(v) {
+            const t = T.find((x) => x.id === v);
+            t.job?.stop();
+            t.state = 'idle';
+            const e = term.findLast((x) => x.run);
+            if (e) {
+              e.run = 0;
+              e.code = 130;
+              e.tm = 'stopped';
+              e.out += 'Stopped by you';
+            }
+            if (v === 'test') S.tests = null;
+            soft();
+            pulse(`Stopped ${t.name.toLowerCase()}`, 'stop', 'mute');
+          },
+          dock(v) {
+            S.dock = v;
+            show('dock', true);
+            rDock();
+          },
+          toggleDock() {
+            show('dock', app.classList.contains('no-dock'));
+            vp();
+          },
+          toggleSide() {
+            show('side', app.classList.contains('no-side'));
+          },
+          clearTerm() {
+            for (let i = term.length; i--; ) if (!term[i].run) term.splice(i, 1);
+            rDock();
+          },
+          gotoFail() {
+            const i = F['src/app/notices.rs'].text.split('\n').findIndex((l) => /STATUS_SECS\) \//.test(l));
+            gotoLine('src/app/notices.rs', Math.max(0, i));
+          },
+          fix(v) {
+            const i = v.lastIndexOf(':'),
+              f = F[v.slice(0, i)],
+              d = diags(f).find((x) => x.line === +v.slice(i + 1));
+            if (!d?.word) return;
+            const L = f.text.split('\n');
+            L[d.line] = L[d.line].replace(d.word, '_' + d.word);
+            setText(f.path, L.join('\n'));
+            pulse(`Marked ${d.word} as intentionally unused`);
+            done('fix');
+          },
+          spot() {
+            S.spot = !S.spot;
+            $('#code')?.classList.toggle('spot', S.spot);
+            rCode();
+            rCrumb();
+            done('spot');
+          },
+          focusMode() {
+            S.focus = !S.focus;
+            ['side', 'dock', 'agent'].forEach((p) => show(p, !S.focus));
+            if (S.spot !== S.focus) A.spot();
+            if (S.focus) pulse(`Focus mode. ${mod}. brings everything back`, 'spot', 'warn');
+            $('#ta')?.focus({ preventScroll: true });
+          },
+          find() {
+            if (S.find) {
+              S.find = null;
+              rView();
+              rCrumb();
+              $('#ta')?.focus({ preventScroll: true });
+            } else if (isF(S.act)) {
+              const ta = $('#ta');
+              S.find = { q: ta.value.slice(ta.selectionStart, ta.selectionEnd).split('\n')[0] };
+              rView();
+              rCrumb();
+              $('#fq').focus();
+              $('#fq').select();
+              count();
+            }
+          },
+          findNext(v) {
+            const f = F[S.act];
+            if (!S.find?.q) return;
+            const L = f.text
+              .split('\n')
+              .map((l, i) => (rx(S.find.q).test(l) ? i : -1))
+              .filter((i) => i >= 0);
+            if (!L.length) return;
+            const c = car().line;
+            const n = +v > 0 ? (L.find((i) => i > c) ?? L[0]) : (L.findLast((i) => i < c) ?? L.at(-1));
+            S.car[S.act] = { line: n, col: 0, pos: posOf(f.text, n) };
+            rCode();
+            strip();
+            $('#code').scrollTop = n * LH() - $('#code').clientHeight * 0.4;
+            count();
+            rPulse();
+          },
+          symbols() {
+            palette('@');
+          },
+          palette(v) {
+            palette(v || '');
+          },
+          settings() {
+            openTab('settings');
+          },
+          theme(v) {
+            S.set.theme = v;
+            applySet();
+            rView();
+            done('theme');
+          },
+          nextTheme() {
+            A.theme({ night: 'day', day: 'contrast', contrast: 'night' }[S.set.theme]);
+            pulse(`Theme: ${{ night: 'Night', day: 'Day', contrast: 'High contrast' }[S.set.theme]}`);
+          },
+          density(v) {
+            S.set.density = v;
+            applySet();
+            rView();
+          },
+          reset(v) {
+            S.set[v] = DEF[v];
+            applySet();
+            rView();
+          },
+          lsp(v, el) {
+            pop(
+              el,
+              `<h3>rust-analyzer</h3><div class="hint">Running. Completion, hover and problems are up to date.</div><button class="row" data-do="lspRe">${I('undo')}Restart</button>`,
+              240,
+            );
+          },
+          lspRe() {
+            job('Restarting rust-analyzer', 1600, () => pulse('rust-analyzer is ready'));
+          },
+          activity(v, el) {
+            pop(
+              el,
+              S.jobs.length
+                ? `<h3>Running now</h3>${S.jobs.map((j, i) => `<div class="row"><span class="spin"></span><span class="grow cut">${esc(j.label)}</span><span class="mute">${Math.round(j.pct * 100)}%</span></div>`).join('')}`
+                : `<h3>Activity</h3><div class="hint">Nothing is running.${S.notes[0] ? ` Last result: ${esc(S.notes[0].t)}.` : ''}</div>`,
+              260,
+            );
+          },
+          notes(v, el) {
+            S.unread = 0;
+            rTop();
+            pop(
+              $('[data-do=notes]'),
+              S.notes.length
+                ? `<div style="display:flex;align-items:center"><h3 class="grow">Notifications</h3><button class="btn bare" data-do="clearNotes" style="height:24px">Clear</button></div>${S.notes.map((n) => `<div class="row tall"><span class="${n.sev}" style="display:flex">${I({ ok: 'check', bad: 'err', warn: 'warn', info: 'info' }[n.sev])}</span><span class="grow"><span style="color:var(--ink)">${esc(n.t)}</span>${n.p ? `<br><span class="mute">${esc(n.p)}</span>` : ''}</span><span class="mute" style="font-size:12px;white-space:nowrap">${n.time.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span></div>`).join('')}`
+                : `<div class="empty">${I('bell')}<b>You’re all caught up</b><span>Results you may have missed collect here.</span></div>`,
+              320,
+            );
+          },
+          clearNotes() {
+            S.notes = [];
+            rTop();
+          },
+          agents() {
+            const on = app.classList.contains('no-agent');
+            show('agent', on);
+            if (on) {
+              const k =
+                chat[S.sess].state === 'ask'
+                  ? S.sess
+                  : Object.keys(chat).find((k) => chat[k].state === 'ask');
+              if (k) S.sess = k;
+              rAgent();
+            }
+          },
+          sess(v) {
+            S.sess = v;
+            $('#msg').value = '';
+            rAgent();
+          },
+          async approve() {
+            const c = chat.claude,
+              pl = c.items.findLast((m) => m.k === 'plan'),
+              id = ++agentRun;
+            c.state = 'work';
+            done('plan');
+            for (pl.at = 0; pl.at < pl.steps.length; pl.at++) {
+              rAgent();
+              rTop();
+              await wait(1150);
+              if (!live(id)) return;
+            }
+            const e = steps(0, [
+              {
+                p: 'src/app/notices.rs',
+                find: '    pub(crate) dismissed: bool,\n',
+                rep: '    pub(crate) dismissed: bool,\n    /// What the toast offers, such as Undo.\n    pub(crate) action: Option<Command>,\n',
+              },
+              {
+                p: 'src/ui/notices.rs',
+                find: '.color(colors.text));\n',
+                rep: '.color(colors.text));\n                    if let Some(action) = &notice.action\n                        && ui.link(action.label()).clicked()\n                    {\n                        self.command(action.clone());\n                    }\n',
+              },
+            ]);
+            if (!e) {
+              await say(
+                c,
+                'Those files changed while I was working, so I stopped before editing them. Send your request again and I’ll start from the new version.',
+              );
+              c.state = 'idle';
+            } else if (
+              await say(
+                c,
+                'The plan is done. Notices can now carry an action, and the toast draws it as a link.',
+              )
+            ) {
+              c.items.push({ k: 'edits', e });
+              c.state = 'ask';
+              if (app.classList.contains('no-agent'))
+                toast({ sev: 'info', t: 'Claude has changes to review', as: [['Review', () => A.agents()]] });
+            }
+            rAgent();
+            rTop();
+          },
+          revise() {
+            $('#msg').focus();
+            $('#msg').placeholder = 'What should change in the plan?';
+          },
+          keep(v) {
+            const m = chat[S.sess].items[v],
+              old = m.e.map((e) => [e.p, F[e.p]?.text, F[e.p]?.saved]);
+            if (m.e.some((e) => F[e.p]?.text !== e.a))
+              return toast({
+                sev: 'warn',
+                t: 'These files changed since Claude edited them',
+                p: 'Reject this version and ask again, so your newer edits aren’t overwritten.',
+              });
+            m.st = 'kept';
+            m.e.forEach((e) => setText(e.p, e.b, true));
+            chat[S.sess].state = 'idle';
+            rAgent();
+            rTop();
+            done('keep');
+            toast({
+              sev: 'ok',
+              t: `Kept changes in ${plural(m.e.length, 'file')}`,
+              as: [
+                [
+                  'Undo',
+                  () => {
+                    old.forEach(([p, t, s]) => {
+                      if (F[p]) {
+                        F[p].text = t;
+                        F[p].saved = s;
+                      }
+                    });
+                    m.st = '';
+                    chat.claude.state = 'ask';
+                    rView();
+                    soft();
+                    rAgent();
+                  },
+                ],
+              ],
+            });
+            if (m.test) A.runTask('test');
+          },
+          reject(v) {
+            chat[S.sess].items[v].st = 'no';
+            chat[S.sess].state = 'idle';
+            rAgent();
+            rTop();
+            pulse('Changes rejected, nothing was edited');
+          },
+          async agentFix() {
+            const c = chat.claude;
+            S.sess = 'claude';
+            show('agent', true);
+            if (c.state === 'work') return pulse('Claude is still working', 'info', 'mute');
+            const id = ++agentRun;
+            c.items.push({ k: 'me', t: 'Fix the failing test information_fades_after_five_seconds.' });
+            c.state = 'work';
+            rAgent();
+            rTop();
+            await wait(900);
+            if (!live(id)) return;
+            c.items.push({
+              k: 'tools',
+              t: 'Read 1 file and ran 1 test',
+              l: ['Read src/app/notices.rs', 'Ran cargo test information_fades'],
+            });
+            rAgent();
+            await wait(700);
+            if (!live(id)) return;
+            const e = steps(0, [
+              {
+                p: 'src/app/notices.rs',
+                find: '(age - STATUS_SECS) / STATUS_SECS',
+                rep: '(age - STATUS_SECS) / FADE_SECS',
+              },
+            ]);
+            if (!e) {
+              await say(c, 'That line no longer has the bug. Run the tests again to confirm.');
+              c.state = 'idle';
+            } else if (
+              await say(
+                c,
+                'The fade divides by how long the message stays, not by how long the fade takes. So it fades over 5 seconds instead of 0.4.',
+              )
+            ) {
+              c.items.push({ k: 'edits', e, test: 1 });
+              c.state = 'ask';
+            }
+            rAgent();
+            rTop();
+          },
+          answer(v) {
+            const c = chat[S.sess],
+              q = c.items.findLast((m) => m.k === 'q');
+            q.a = v;
+            c.state = 'work';
+            rAgent();
+            rTop();
+            const id = ++agentRun;
+            wait(900).then(async () => {
+              if (!live(id)) return;
+              await say(
+                c,
+                `I’ll keep the width in ${v.toLowerCase()}. This is as far as the Codex example goes in the mock.`,
+              );
+              c.state = 'idle';
+              rAgent();
+              rTop();
+            });
+          },
+          async send() {
+            const t = $('#msg').value.trim(),
+              c = chat[S.sess];
+            if (!t) return $('#msg').focus();
+            if (c.state === 'work') return;
+            $('#msg').value = '';
+            c.items.push({ k: 'me', t });
+            c.state = 'work';
+            const id = ++agentRun;
+            rAgent();
+            rTop();
+            await wait(800);
+            if (!live(id)) return;
+            await say(
+              c,
+              'This mock doesn’t call a real model. To see a full exchange, approve the plan above, or run the tests and ask Claude to fix the failure.',
+            );
+            if (live(id))
+              c.state = c.items.some(
+                (m) => (m.k === 'plan' && m.at < 0) || (m.k === 'edits' && !m.st) || (m.k === 'q' && !m.a),
+              )
+                ? 'ask'
+                : 'idle';
+            rAgent();
+            rTop();
+          },
+          stopAgent() {
+            agentRun++;
+            const c = chat[S.sess],
+              p = c.items.find((m) => m.k === 'plan' && m.at >= 0 && m.at < m.steps.length);
+            if (p) p.at = -1;
+            c.state = p ? 'ask' : 'idle';
+            rAgent();
+            rTop();
+            pulse(`Stopped ${c.name}`, 'stop', 'mute');
+          },
+          offline() {
+            S.offline = true;
+            rPulse();
+            done('offline');
+            A.push();
+          },
+          guide(v, el) {
+            const g = [
+              ['spot', 'Spotlight the current function', 'Dims everything else while you read'],
+              ['test', 'Run the tests', 'Watch a failure turn into a fix', 'runTask', 'test'],
+              ['plan', 'Approve Claude’s plan', 'Then review its edits before they land', 'showPlan'],
+              ['commit', 'Write a commit', 'The button says what is missing', 'side', 'changes'],
+              [
+                'trash',
+                'Delete a file, then undo',
+                'Right-click any file',
+                'trash',
+                'src/services/logger.rs',
+              ],
+              ['offline', 'Push while offline', 'An error that offers a way out', 'offline'],
+              ['theme', 'Change the theme', 'Night, Day and High contrast', 'settings'],
+              ['pal', 'Jump anywhere', 'Type a name, or > @ : to narrow', 'palette'],
+            ];
+            pop(
+              el || $('#pg'),
+              `<h3>${g.filter((x) => S.did.has(x[0])).length} of ${g.length} tried</h3>${g.map((x) => `<button class="row tall" data-do="${x[3] || x[0]}" data-v="${x[4] || ''}"><span class="${S.did.has(x[0]) ? 'ok' : 'mute'}" style="display:flex">${S.did.has(x[0]) ? I('check') : I('play')}</span><span><span style="color:var(--ink)">${x[1]}</span><br><span class="mute">${x[2]}</span></span></button>`).join('')}<hr><p class="hint">Code, history, test and agent output are sample data. Edits, diffs, search and problems are computed live.</p>`,
+              310,
+            );
+          },
+          showPlan() {
+            S.sess = 'claude';
+            show('agent', true);
+            rAgent();
+          },
+        };
+
+        /* ═════════ Popover, tooltip, palette ═════════ */
+        let popFrom = null;
+        function pop(el, html, w = 290) {
+          const p = $('#pop');
+          if (!p.hidden && popFrom === el.dataset.do + el.dataset.v) {
+            closePop();
+            return;
+          }
+          popFrom = el.dataset.do + el.dataset.v;
+          p.innerHTML = html;
+          p.style.width = w + 'px';
+          p.hidden = false;
+          const r = el.getBoundingClientRect(),
+            h = p.offsetHeight;
+          p.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+          p.style.top = (r.bottom + h + 8 < innerHeight ? r.bottom + 5 : Math.max(8, r.top - h - 5)) + 'px';
+          p.querySelector('button')?.focus({ preventScroll: true });
+        }
+        function closePop() {
+          $('#pop').hidden = true;
+          popFrom = null;
+        }
+        let tipT;
+        const hideTip = () => {
+          clearTimeout(tipT);
+          $('#tip').hidden = true;
+        };
+        document.addEventListener('pointerover', (e) => {
+          hideTip();
+          const b = e.target.closest?.('[data-tip]');
+          if (!b) return;
+          tipT = setTimeout(() => {
+            if (!b.isConnected) return;
+            const t = $('#tip');
+            t.innerHTML = esc(b.dataset.tip) + (b.dataset.key ? `<kbd>${b.dataset.key}</kbd>` : '');
+            t.hidden = false;
+            const r = b.getBoundingClientRect();
+            t.style.left =
+              Math.max(
+                6,
+                Math.min(innerWidth - t.offsetWidth - 6, r.left + r.width / 2 - t.offsetWidth / 2),
+              ) + 'px';
+            t.style.top =
+              (r.bottom + t.offsetHeight + 10 < innerHeight ? r.bottom + 6 : r.top - t.offsetHeight - 6) +
+              'px';
+          }, 420);
+        });
+        const CMD = [
+          ['Save file', 'save', 'check', mod + 'S'],
+          ['New file', 'newFile', 'newf'],
+          ['Find in file', 'find', 'search', mod + 'F'],
+          ['Search the project', 'side', 'search', mod + shf + 'F', 'search'],
+          ['Spotlight current function', 'spot', 'spot', mod + 'L'],
+          ['Focus mode', 'focusMode', 'spot', mod + '.'],
+          ['Toggle sidebar', 'toggleSide', 'side', mod + 'B'],
+          ['Toggle dock', 'toggleDock', 'dock', mod + 'J'],
+          ['Toggle agents', 'agents', 'agent', mod + shf + 'A'],
+          ['Run tests', 'runTask', 'play', '', 'test'],
+          ['Run lint', 'runTask', 'play', '', 'clippy'],
+          ['Open changes', 'side', 'git', '', 'changes'],
+          ['Push commits', 'push', 'up'],
+          ['Open terminal', 'dock', 'term', '', 'term'],
+          ['Show problems', 'dock', 'warn', '', 'problems'],
+          ['Next theme', 'nextTheme', 'gear'],
+          ['Settings', 'settings', 'gear', mod + ','],
+          ['Mock guide', 'guide', 'book'],
+        ];
+        let PI = [],
+          pi = 0;
+        const fuzzy = (q, t) => {
+          if (!q) return { s: 0, h: esc(t) };
+          let i = 0,
+            s = 0,
+            l = -2,
+            h = '';
+          const T = t.toLowerCase();
+          q = q.toLowerCase();
+          const ix = T.indexOf(q);
+          if (ix >= 0)
+            return {
+              s: 100 - ix * 0.5 - t.length * 0.05,
+              h:
+                esc(t.slice(0, ix)) +
+                `<mark>${esc(t.slice(ix, ix + q.length))}</mark>` +
+                esc(t.slice(ix + q.length)),
+            };
+          for (let j = 0; j < t.length; j++) {
+            if (i < q.length && T[j] === q[i]) {
+              s += l === j - 1 ? 3 : 1;
+              l = j;
+              i++;
+              h += `<mark>${esc(t[j])}</mark>`;
+            } else h += esc(t[j]);
+          }
+          return i === q.length ? { s, h } : null;
+        };
+        function palette(v) {
+          closePop();
+          done('pal');
+          const d = $('#pal');
+          if (!d.open) d.showModal();
+          $('#pq').value = v;
+          $('#pi').innerHTML = I('search');
+          $('#pq').placeholder = 'Go to a file, run a command';
+          rPal();
+          $('#pq').focus();
+        }
+        function rPal() {
+          const raw = $('#pq').value,
+            m = /^[>@:]/.test(raw) ? raw[0] : '',
+            q = raw.slice(m.length).trim();
+          PI = [];
+          const f = F[S.act];
+          if (!m)
+            Object.keys(F).forEach((p) => {
+              const z = fuzzy(q, p);
+              if (z)
+                PI.push({
+                  ...z,
+                  s: z.s + (S.tabs.includes(p) ? 2 : 1),
+                  ic: ficon(p),
+                  r: S.tabs.includes(p) ? 'open' : '',
+                  go: () => openTab(p),
+                });
+            });
+          if (!m || m === '>')
+            CMD.forEach((c) => {
+              const z = fuzzy(q, c[0]);
+              if (z)
+                PI.push({
+                  ...z,
+                  ic: I(c[2]),
+                  r: c[3] ? `<kbd>${c[3]}</kbd>` : '',
+                  go: () => A[c[1]](c[4], $('#pg')),
+                });
+            });
+          if (m === '@' && f)
+            syms(f).forEach((s) => {
+              const z = fuzzy(q, s.name);
+              if (z)
+                PI.push({
+                  ...z,
+                  s: q ? z.s : 0,
+                  ic: `<span class="k mono" style="width:44px">${esc(s.kind)}</span>`,
+                  r: `line ${s.line + 1}`,
+                  go: () => gotoLine(f.path, s.line),
+                });
+            });
+          if (m === ':' && f) {
+            const n = Number.parseInt(q, 10),
+              L = f.text.split('\n').length;
+            if (n)
+              PI.push({
+                h: `Go to line ${Math.max(1, Math.min(n, L))}`,
+                s: 1,
+                ic: I('chev'),
+                r: f.name,
+                go: () => gotoLine(f.path, Math.max(0, Math.min(n, L) - 1)),
+              });
+          }
+          if (q || !m) PI.sort((a, b) => b.s - a.s);
+          PI = PI.slice(0, 40);
+          pi = 0;
+          $('#pl').innerHTML = PI.length
+            ? PI.map(
+                (x, i) =>
+                  `<button class="row ${i ? '' : 'on'}" role="option" tabindex="-1" data-p="${i}">${x.ic}<span class="cut grow">${x.h}</span><span class="mute" style="font-size:12px">${x.r || ''}</span></button>`,
+              ).join('')
+            : `<div class="empty"><b>${m === ':' ? `Type a line number${f ? `, 1 to ${f.text.split('\n').length}` : ''}` : '@:'.includes(m) && m && !f ? 'Open a file first' : 'Nothing matches'}</b><span>${m === ':' ? '' : 'Try fewer letters, or clear the prefix.'}</span></div>`;
+          $('#pf').innerHTML =
+            [
+              ['', 'All'],
+              ['>', 'Commands'],
+              ['@', 'Symbols'],
+              [':', 'Line'],
+            ]
+              .map(
+                ([k, l]) =>
+                  `<button class="btn bare" data-mode="${k}" style="height:24px;${m === k ? 'background:var(--over);color:var(--ink)' : ''}">${k ? `<kbd>${k}</kbd>` : ''}${l}</button>`,
+              )
+              .join('') +
+            `<span class="grow"></span><span style="font-size:12px">↑↓ to choose, Enter to open</span>`;
+        }
+        $('#pq').oninput = rPal;
+        $('#pal').onkeydown = (e) => {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (!PI.length) return;
+            const r = $('#pl').children;
+            r[pi].classList.remove('on');
+            pi = (pi + (e.key === 'ArrowDown' ? 1 : -1) + PI.length) % PI.length;
+            r[pi].classList.add('on');
+            r[pi].scrollIntoView({ block: 'nearest' });
+          } else if (e.key === 'Enter' && e.target.id === 'pq') {
+            e.preventDefault();
+            pick(pi);
+          }
+        };
+        $('#pal').onclick = (e) => {
+          const b = e.target.closest('[data-p]'),
+            m = e.target.closest('[data-mode]');
+          if (b) pick(+b.dataset.p);
+          else if (m) {
+            $('#pq').value = m.dataset.mode + $('#pq').value.replace(/^[>@:]/, '');
+            rPal();
+            $('#pq').focus();
+          } else if (e.target === $('#pal')) $('#pal').close();
+        };
+        function pick(i) {
+          const x = PI[i];
+          if (!x) return;
+          $('#pal').close();
+          x.go();
+        }
+
+        /* ═════════ Editor input, hover, completion ═════════ */
+        const DOC = {
+          opacity: [
+            'fn opacity(&self, notice: &Notice, now: f64) -> f64',
+            'How visible a message is, from 1.0 (just posted) to 0.0 (gone).',
+          ],
+          STATUS_SECS: [
+            'const STATUS_SECS: f64 = 5.0',
+            'Seconds an information message stays fully visible.',
+          ],
+          FADE_SECS: ['const FADE_SECS: f64 = 0.4', 'Seconds the message then takes to fade out.'],
+          MAX_TOASTS: ['const MAX_TOASTS: usize = 3', 'Most toasts shown at once.'],
+          Notice: ['struct Notice', 'One reported result, with its severity and time.'],
+          Notices: ['struct Notices', 'Every notice this session, newest last.'],
+          Severity: [
+            'enum Severity { Info, Success, Warning, Error }',
+            'Decides where a notice appears and how long it stays.',
+          ],
+          post: [
+            'fn post(&mut self, severity: Severity, text: impl Into<String>, now: f64)',
+            'Adds a notice, or counts it again when the same message repeats.',
+          ],
+          dismiss: ['fn dismiss(&mut self, id: u64)', 'Hides one notice but keeps it in history.'],
+          Palette: ['struct Palette', 'The colors every component draws with.'],
+          toasts: [
+            'fn toasts(&mut self, ctx: &egui::Context)',
+            'Stack of toasts anchored to the top right of the editor.',
+          ],
+        };
+        let hT;
+        const hideHint = () => {
+          clearTimeout(hT);
+          const h = $('#hint');
+          if (h) h.hidden = true;
+        };
+        function caret() {
+          const ta = $('#ta'),
+            f = F[S.act];
+          if (!ta || !f) return;
+          const p = ta.selectionStart,
+            b = ta.value.slice(0, p).split('\n'),
+            c = car(),
+            old = c.line;
+          c.line = b.length - 1;
+          c.col = b.at(-1).length;
+          c.pos = p;
+          if (old !== c.line) {
+            rCode();
+            rCrumb();
+          }
+          rPulse();
+        }
+        function reveal() {
+          const c = $('#code'),
+            y = car().line * LH();
+          if (y < c.scrollTop) c.scrollTop = y - LH();
+          else if (y + LH() * 2 > c.scrollTop + c.clientHeight) c.scrollTop = y + LH() * 2 - c.clientHeight;
+          const x = 58 + car().col * CW;
+          if (x > c.scrollLeft + c.clientWidth - 40) c.scrollLeft = x - c.clientWidth + 80;
+          else if (x < c.scrollLeft + 70) c.scrollLeft = Math.max(0, x - 120);
+        }
+        let CO = [],
+          ci = 0;
+        const closeComp = () => {
+          CO = [];
+          const c = $('#comp');
+          if (c) c.hidden = true;
+        };
+        const wordBefore = (t) => {
+          let i = t.length;
+          while (i && /\w/.test(t[i - 1])) i--;
+          return t.slice(i);
+        };
+        function openComp(force) {
+          const f = F[S.act];
+          if (!f.name.endsWith('.rs')) return;
+          const w = wordBefore($('#ta').value.slice(0, $('#ta').selectionStart));
+          if (/^\d/.test(w)) return closeComp();
+          if (!force && w.length < 2) return closeComp();
+          const kinds = new Map();
+          syms(f).forEach((s) => kinds.set(s.name, s.kind));
+          Object.keys(DOC).forEach((k) => kinds.set(k, DOC[k][0].split(' ')[0]));
+          (f.text.match(/\b[a-zA-Z_]\w{3,}\b/g) || []).forEach((x) => kinds.has(x) || kinds.set(x, ''));
+          const cp = $('#ta').selectionStart,
+            whole = w + f.text.slice(cp).match(/^\w*/)[0];
+          CO = [...kinds]
+            .filter(([k]) => k !== w && k !== whole && k.toLowerCase().startsWith(w.toLowerCase()))
+            .sort((a, b) => !!b[1] - !!a[1])
+            .slice(0, 7)
+            .map(([k, t]) => ({ k, t, w }));
+          if (!CO.length) return closeComp();
+          ci = 0;
+          rComp();
+          const c = $('#code'),
+            el = $('#comp'),
+            y = 4 + (car().line + 1) * LH() - c.scrollTop,
+            x = 58 + (car().col - w.length) * CW - c.scrollLeft;
+          el.hidden = false;
+          el.style.left = Math.max(4, Math.min(x, $('#view').clientWidth - 280)) + 'px';
+          el.style.top =
+            (y + el.offsetHeight > $('#view').clientHeight ? y - LH() - el.offsetHeight - 2 : y + 2) + 'px';
+        }
+        function rComp() {
+          $('#comp').innerHTML = CO.map(
+            (c, i) =>
+              `<button tabindex="-1" role="option" data-c="${i}" class="${i === ci ? 'on' : ''}"><span>${esc(c.k)}</span><span>${esc(c.t)}</span></button>`,
+          ).join('');
+        }
+        function takeComp(i) {
+          const c = CO[i],
+            ta = $('#ta');
+          ta.focus();
+          ta.setSelectionRange(ta.selectionStart - c.w.length, ta.selectionStart);
+          closeComp();
+          document.execCommand('insertText', false, c.k);
+          closeComp();
+        }
+        let lspT,
+          escTab = false;
+        document.addEventListener('input', (e) => {
+          const t = e.target,
+            v = t.value;
+          if (t.id === 'ta') {
+            const f = F[S.act],
+              was = dirty(f);
+            f.text = v;
+            caret();
+            rCode();
+            strip();
+            reveal();
+            if (was !== dirty(f) || f.at) rTabs();
+            rCrumb();
+            clearTimeout(lspT);
+            lspT = setTimeout(() => {
+              rDock();
+              rPulse();
+            }, 350);
+            if (/insertText/.test(e.inputType || '') && /\w/.test(e.data || '')) openComp();
+            else closeComp();
+          }
+          if (t.id === 'sq') {
+            S.q = v;
+            rHits();
+          }
+          if (t.id === 'sr') S.rep = v;
+          if (t.id === 'fq') {
+            S.find.q = v;
+            rCode();
+            strip();
+            count();
+          }
+          if (t.id === 'cm') {
+            S.msg = v;
+            const n = v.split('\n')[0].length,
+              w = !S.staged.size ? 'Tick a file to include it' : !v.trim() ? 'Write a message to commit' : '';
+            $('#cc').textContent = n ? n + ' / 72' : '';
+            $('#cc').className = n > 72 ? 'bad' : 'mute';
+            $('#cb').disabled = !!w;
+            $('#cw').textContent = w;
+          }
+          if (t.id === 's-font') {
+            S.set.font = +v;
+            $('#fv').textContent = v + ' px';
+            applySet();
+          }
+          if (t.id === 'ren') {
+            const er = nameErr(v);
+            t.classList.toggle('err', !!er);
+            $('#rerr').hidden = !er;
+            $('#rerr').textContent = er;
+          }
+        });
+        function count() {
+          const el = $('#fn');
+          if (!el) return;
+          const f = F[S.act],
+            n = S.find.q ? (f.text.match(rx(S.find.q)) || []).length : 0;
+          el.textContent = S.find.q ? (n ? `${n} found` : 'No match') : '';
+          $('#fq').classList.toggle('err', !!S.find.q && !n);
+        }
+        const dirOf = () => (S.edit.ren ? S.edit.ren.split('/').slice(0, -1).join('/') : S.edit.new);
+        const nameErr = (v) => {
+          v = v.trim();
+          if (!v) return '';
+          if (/^\/|\.\.|[\\:*?"<>|]|\/$|\/\//.test(v)) return 'Use a name like toast.rs or ui/toast.rs';
+          const p = (dirOf() ? dirOf() + '/' : '') + v;
+          return F[p] && p !== S.edit.ren ? `${v} already exists here` : '';
+        };
+        document.addEventListener('change', (e) => {
+          const t = e.target,
+            v = t.dataset.v;
+          if (t.dataset.chk === 'stage') {
+            t.checked ? S.staged.add(v) : S.staged.delete(v);
+            rSide();
+          }
+          if (t.dataset.chk === 'set') {
+            S.set[v] = t.checked;
+            applySet();
+            rView();
+          }
+          if (t.id === 's-font') rView();
+        });
+        document.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const k = e.target.dataset.form;
+          if (k === 'term') {
+            const v = $('#ti').value.trim();
+            $('#ti').value = '';
+            if (v) shell(v);
+          }
+          if (k === 'name') {
+            const v = $('#ren').value.trim(),
+              er = nameErr(v);
+            if (!v) {
+              S.edit = null;
+              return rSide();
+            }
+            if (er) return;
+            const p = (dirOf() ? dirOf() + '/' : '') + v,
+              o = S.edit.ren;
+            S.edit = null;
+            p.split('/')
+              .slice(0, -1)
+              .reduce((a, x) => {
+                const q = a ? a + '/' + x : x;
+                S.open.add(q);
+                return q;
+              }, '');
+            if (o) {
+              if (o !== p) {
+                F[p] = { ...F[o], path: p, name: p.split('/').pop() };
+                delete F[o];
+                S.tabs = S.tabs.map((x) => (x === o ? p : x)).filter((x) => x !== 'diff:' + o);
+                if (S.act === o || S.act === 'diff:' + o) S.act = S.tabs.includes(p) ? p : S.tabs[0] || null;
+                S.staged.delete(o);
+                S.car[p] = S.car[o];
+                rView();
+              }
+              S.fresh = p;
+              soft();
+              pulse(`Renamed to ${F[p].name}`);
+            } else {
+              add(p, '', '');
+              F[p].head = '';
+              F[p].text = p.endsWith('.rs') ? '//! \n' : '';
+              S.fresh = p;
+              openTab(p);
+              pulse(`Created ${F[p].name}`);
+              $('#ta').focus();
+            }
+            setTimeout(() => (S.fresh = null), 1700);
+          }
+        });
+        function shell(v) {
+          const o = { cmd: v, out: '', code: 0, tm: '0.0 s' };
+          const t = T.find((t) => v === t.cmd || v === t.cmd.split(' --')[0]);
+          if (t) return A.runTask(t.id);
+          if (v === 'clear') return A.clearTerm();
+          if (v === 'help')
+            o.out =
+              'ls, git status, git log, cat <file>, clear, or any task: ' +
+              T.map((t) => t.cmd.split(' --')[0]).join(', ');
+          else if (v === 'ls') o.out = [...new Set(Object.keys(F).map((p) => p.split('/')[0]))].join('  ');
+          else if (/^git status/.test(v))
+            o.out =
+              `On branch ${S.branch}\n` +
+              (changed()
+                .map((f) => ` ${f.head ? 'M' : 'A'} ${f.path}`)
+                .join('\n') || 'Nothing to commit');
+          else if (/^git log/.test(v)) o.out = S.hist.map((h) => '• ' + h[0]).join('\n');
+          else if (/^cat /.test(v)) {
+            const f = F[v.slice(4).trim()];
+            if (f) o.out = f.saved.trimEnd();
+            else {
+              o.out = 'No such file';
+              o.code = 1;
+            }
+          } else {
+            o.out = `${v.split(' ')[0]}: not part of this mock. Type help to see what is.`;
+            o.code = 1;
+          }
+          term.push(o);
+          rDock();
+        }
+        document.addEventListener('selectionchange', () => {
+          if (document.activeElement?.id === 'ta') caret();
+        });
+        document.addEventListener('mousemove', (e) => {
+          if (!e.target.closest?.('#txt')) return;
+          if (e.target.closest('.lens') || e.buttons) return hideHint();
+          clearTimeout(hT);
+          const { clientX: x, clientY: y } = e;
+          hT = setTimeout(() => {
+            const tx = $('#txt'),
+              f = F[S.act];
+            if (!tx || !f || CO.length) return;
+            const r = tx.getBoundingClientRect(),
+              li = Math.floor((y - r.top) / LH()),
+              co = Math.floor((x - r.left) / CW),
+              l = f.text.split('\n')[li] || '';
+            let m,
+              w = null;
+            const q = /\w+/g;
+            while ((m = q.exec(l))) if (co >= m.index && co < m.index + m[0].length) w = m;
+            if (!w || !Object.hasOwn(DOC, w[0])) return;
+            const h = $('#hint'),
+              v = $('#view').getBoundingClientRect(),
+              d = DOC[w[0]];
+            h.innerHTML = `<pre>${hl(d[0], 'x.rs')}</pre><p>${esc(d[1])}</p>`;
+            h.hidden = false;
+            h.style.left =
+              Math.max(6, Math.min(r.left - v.left + w.index * CW, v.width - h.offsetWidth - 20)) + 'px';
+            const top = r.top - v.top + li * LH();
+            h.style.top = (top - h.offsetHeight - 4 > 0 ? top - h.offsetHeight - 4 : top + LH() + 4) + 'px';
+          }, 380);
+        });
+
+        /* ═════════ Global events ═════════ */
+        document.addEventListener('mousedown', (e) => {
+          if (e.target.closest('.lens button,#comp')) e.preventDefault();
+        });
+        document.addEventListener('click', (e) => {
+          hideTip();
+          const c = e.target.closest('[data-c]');
+          if (c) return takeComp(+c.dataset.c);
+          const b = e.target.closest('[data-do]'),
+            inP = e.target.closest('#pop');
+          if (!b) {
+            if (!inP) closePop();
+            if (e.target.closest('#strip') && $('#code')) {
+              const r = $('#strip').getBoundingClientRect();
+              $('#code').scrollTop =
+                ((e.clientY - r.top) / r.height) * S._m.L.length * LH() - $('#code').clientHeight / 2;
+            }
+            return;
+          }
+          if (b.disabled) return;
+          const d = b.dataset.do,
+            v = b.dataset.v;
+          if (inP) {
+            closePop();
+            if (d === 'guide') return;
+          } else if (
+            !['fileMenu', 'branches', 'projects', 'taskMenu', 'notes', 'activity', 'lsp', 'guide'].includes(d)
+          )
+            closePop();
+          A[d](v, b);
+        });
+        document.addEventListener('contextmenu', (e) => {
+          const r = e.target.closest('[data-ctx]');
+          if (!r) return;
+          e.preventDefault();
+          closePop();
+          A.fileMenu(r.dataset.ctx, {
+            dataset: { do: 'ctx', v: r.dataset.ctx },
+            getBoundingClientRect: () => ({ left: e.clientX, bottom: e.clientY, top: e.clientY }),
+          });
+        });
+        document.addEventListener('focusout', (e) => {
+          if (e.target.id === 'ren')
+            setTimeout(() => {
+              if (S.edit && document.activeElement?.id !== 'ren' && document.hasFocus()) {
+                S.edit = null;
+                rSide();
+              }
+            }, 120);
+          if (e.target.id === 'ta') setTimeout(closeComp, 150);
+        });
+        document.addEventListener('keydown', (e) => {
+          const M = mac ? e.metaKey : e.ctrlKey,
+            k = e.key.toLowerCase(),
+            t = e.target;
+          hideHint();
+          if (M && !e.altKey) {
+            const m = {
+              k: () => palette(''),
+              p: () => palette(e.shiftKey ? '>' : ''),
+              s: () => A.save(),
+              f: () => (e.shiftKey ? A.side('search') : S.find ? $('#fq').focus() : A.find()),
+              b: () => A.toggleSide(),
+              j: () => A.toggleDock(),
+              l: () => A.spot(),
+              '.': () => A.focusMode(),
+              ',': () => A.settings(),
+            };
+            if (e.shiftKey && k === 'a') {
+              e.preventDefault();
+              return A.agents();
+            }
+            if (m[k] && !$('#dlg').open) {
+              e.preventDefault();
+              return m[k]();
+            }
+          }
+          if (t.id === 'ta') {
+            if (CO.length) {
+              if (k === 'arrowdown' || k === 'arrowup') {
+                e.preventDefault();
+                ci = (ci + (k === 'arrowdown' ? 1 : -1) + CO.length) % CO.length;
+                return rComp();
+              }
+              if (k === 'enter' || k === 'tab') {
+                e.preventDefault();
+                return takeComp(ci);
+              }
+              if (k === 'escape') {
+                e.stopPropagation();
+                return closeComp();
+              }
+            }
+            if (e.ctrlKey && e.code === 'Space') {
+              e.preventDefault();
+              return openComp(true);
+            }
+            if (k === 'escape') {
+              escTab = true;
+              if (S.find) A.find();
+              return;
+            }
+            if (k === 'tab' && !e.shiftKey && !escTab) {
+              e.preventDefault();
+              return document.execCommand('insertText', false, '    ');
+            }
+            if (k === 'enter') {
+              e.preventDefault();
+              const l = t.value.slice(0, t.selectionStart).split('\n').at(-1);
+              return document.execCommand(
+                'insertText',
+                false,
+                '\n' + l.match(/^\s*/)[0] + ('{(['.includes(l.at(-1)) ? '    ' : ''),
+              );
+            }
+            escTab = false;
+            if (/^(arrow|page|home|end)/.test(k))
+              setTimeout(() => {
+                caret();
+                reveal();
+              });
+            return;
+          }
+          if (t.id === 'fq' && k === 'enter') {
+            e.preventDefault();
+            return A.findNext(e.shiftKey ? -1 : 1);
+          }
+          if (t.id === 'msg' && k === 'enter' && !e.shiftKey && !e.isComposing) {
+            e.preventDefault();
+            return A.send();
+          }
+          if (t.id === 'cm' && M && k === 'enter') {
+            e.preventDefault();
+            return A.commit();
+          }
+          if (k === 'escape') {
+            if (!$('#pop').hidden) return closePop();
+            if (S.edit) {
+              S.edit = null;
+              return rSide();
+            }
+            if (S.find) return A.find();
+            if (S.focus) return A.focusMode();
+          }
+          if ((k === 'arrowdown' || k === 'arrowup') && t.closest('.body,#pop') && t.tagName === 'BUTTON') {
+            const L = [...t.closest('.body,#pop').querySelectorAll('button:not(.ib)')].filter(
+                (x) => x.offsetParent,
+              ),
+              i = L.indexOf(t);
+            e.preventDefault();
+            L[i + (k === 'arrowdown' ? 1 : -1)]?.focus();
+          }
+          if (k === 'arrowright' || k === 'arrowleft') {
+            if (t.dataset.do === 'folder' && S.open.has(t.dataset.v) !== (k === 'arrowright')) {
+              e.preventDefault();
+              A.folder(t.dataset.v);
+            }
+            if (t.getAttribute('role') === 'tab') {
+              const L = [...t.parentElement.querySelectorAll('[role=tab]')],
+                n = L[(L.indexOf(t) + (k === 'arrowright' ? 1 : -1) + L.length) % L.length];
+              n.click();
+              document.getElementById(n.id)?.focus();
+            }
+          }
+        });
+        /* Resizers: drag, arrow keys, double-click to reset. */
+        saved.w ??= {};
+        for (const [id, v, dir, min, max, def] of [
+          ['rzS', '--side', 1, 210, 440, 272],
+          ['rzA', '--agent', -1, 290, 540, 348],
+          ['rzD', '--dock', -1, 110, 460, 226],
+        ]) {
+          const el = $('#' + id),
+            h = v === '--dock',
+            set = (n) => {
+              n = Math.max(min, Math.min(max, n));
+              root.style.setProperty(v, n + 'px');
+              saved.w[v] = n;
+              vp();
+            },
+            get = () => saved.w[v] || def;
+          if (saved.w[v]) set(saved.w[v]);
+          el.onpointerdown = (e) => {
+            e.preventDefault();
+            el.setPointerCapture(e.pointerId);
+            el.classList.add('on');
+            const s = h ? e.clientY : e.clientX,
+              w = get();
+            el.onpointermove = (m) => set(w + ((h ? m.clientY : m.clientX) - s) * dir);
+            el.onpointerup = el.onpointercancel = () => {
+              el.classList.remove('on');
+              el.onpointermove = null;
+              persist();
+            };
+          };
+          el.ondblclick = () => {
+            set(def);
+            persist();
+          };
+          el.onkeydown = (e) => {
+            const d = { ArrowLeft: -16, ArrowUp: -16, ArrowRight: 16, ArrowDown: 16 }[e.key];
+            if (d) {
+              e.preventDefault();
+              set(get() + d * dir);
+              persist();
+            }
+          };
+        }
+        window.addEventListener('resize', () => {
+          vp();
+          closePop();
+        });
+
+        /* ═════════ Start mid-work ═════════ */
+        applySet();
+        if (innerWidth < 1180) app.classList.add('no-agent');
+        if (innerWidth < 760) app.classList.add('no-side');
+        if (innerHeight < 620) app.classList.add('no-dock');
+        all();
+        document.fonts?.ready.then(() => {
+          rView();
+          strip();
+        });
+      }
+    </script>
+  </body>
+</html>
