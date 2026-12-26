@@ -350,7 +350,7 @@ mod tests {
 
     fn repository() -> (tempfile::TempDir, PathBuf, LumenApp, egui::Context) {
         let folder = tempfile::tempdir().unwrap();
-        let root = folder.path().canonicalize().unwrap();
+        let root = crate::services::source_control::canonical_path(folder.path()).unwrap();
         git(&root, &["init", "-q"]);
         for (key, value) in [
             ("core.autocrlf", "false"),
