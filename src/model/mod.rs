@@ -7,6 +7,7 @@ pub(crate) mod chat_turns;
 pub(crate) mod csv;
 mod document;
 mod document_id;
+pub(crate) mod edit_review;
 mod editor;
 mod file_name;
 pub(crate) mod image_asset;

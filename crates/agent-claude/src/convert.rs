@@ -9,8 +9,9 @@ use lumen_agent_core::{
         QuestionAnswer, SessionConfig,
     },
     event::{
-        ApprovalChoice, ApprovalRequest, PlanReview, Question, QuestionOption, QuestionRequest,
-        RiskLevel, TurnOutcome, TypedAnswer, Usage,
+        ApprovalChoice, ApprovalRequest, PlanReview, ProposedEdit, ProposedEditKind, Question,
+        QuestionOption, QuestionRequest, RiskLevel, TurnOutcome, TypedAnswer, Usage,
+        replacement_hunk,
     },
     model::{ToolCall, ToolKind},
 };
@@ -77,27 +78,64 @@ pub fn tool_title(name: &str, input: &Value) -> String {
     }
 }
 
-/// A patch the tool proposes, when its input carries one.
-pub fn tool_patch(name: &str, input: &Value) -> Option<String> {
-    match name {
-        "Edit" => {
-            let (old, new) = (text(input, "old_string")?, text(input, "new_string")?);
-            Some(format!(
-                "{}\n{}",
-                prefix_lines('-', old),
-                prefix_lines('+', new)
-            ))
+/// What a file tool would change, read from its input. Empty for other tools
+/// and for inputs that do not say (a notebook cell, for example).
+pub fn proposed_edits(name: &str, input: &Value) -> Vec<ProposedEdit> {
+    let Some(path) = text(input, "file_path").map(PathBuf::from) else {
+        return Vec::new();
+    };
+    let every = |edit: &Value| {
+        edit.get("replace_all")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+    };
+    let replacement = |edit: &Value| {
+        Some(replacement_hunk(
+            text(edit, "old_string")?,
+            text(edit, "new_string")?,
+        ))
+    };
+    let edit = match name {
+        "Edit" => replacement(input).map(|diff| (every(input), diff)),
+        "MultiEdit" => input
+            .get("edits")
+            .and_then(Value::as_array)
+            .filter(|edits| !edits.is_empty())
+            .and_then(|edits| {
+                // All or nothing: a part that cannot be read must not go unseen.
+                let hunks: Option<Vec<String>> = edits.iter().map(replacement).collect();
+                Some((edits.iter().any(every), hunks?.join("\n")))
+            }),
+        "Write" => {
+            return text(input, "content")
+                .map(|content| ProposedEdit {
+                    path,
+                    kind: ProposedEditKind::Overwrite,
+                    diff: replacement_hunk("", content),
+                })
+                .into_iter()
+                .collect();
         }
-        "Write" => Some(prefix_lines('+', text(input, "content")?)),
         _ => None,
-    }
+    };
+    edit.map(|(every, diff)| ProposedEdit {
+        path,
+        kind: if every {
+            ProposedEditKind::ModifyEvery
+        } else {
+            ProposedEditKind::Modify
+        },
+        diff,
+    })
+    .into_iter()
+    .collect()
 }
 
-fn prefix_lines(sign: char, body: &str) -> String {
-    body.lines()
-        .map(|line| format!("{sign}{line}"))
-        .collect::<Vec<_>>()
-        .join("\n")
+/// A patch the tool proposes, when its input carries one.
+pub fn tool_patch(name: &str, input: &Value) -> Option<String> {
+    // These tools change one file, which the tool call names already.
+    let edit = proposed_edits(name, input).pop()?;
+    (!edit.diff.is_empty()).then_some(edit.diff)
 }
 
 pub fn tool_call(name: &str, input: &Value, parent: Option<&str>) -> ToolCall {
@@ -256,6 +294,7 @@ pub fn approval_request(request: &Value, token: RequestToken) -> Option<Approval
                     RiskLevel::Low,
                 ),
             ],
+            edits: Vec::new(),
             plan: Some(PlanReview {
                 text: text(&input, "plan").unwrap_or_default().to_string(),
                 file: text(&input, "planFilePath")
@@ -287,6 +326,7 @@ pub fn approval_request(request: &Value, token: RequestToken) -> Option<Approval
                 RiskLevel::Low,
             ),
         ],
+        edits: proposed_edits(tool, &input),
         plan: None,
     })
 }
@@ -604,14 +644,14 @@ mod tests {
         assert_eq!(call.kind, ToolKind::FileEdit);
         assert_eq!(call.title, "Write /w/note.txt");
         assert_eq!(call.locations, vec![PathBuf::from("/w/note.txt")]);
-        assert_eq!(call.patch.as_deref(), Some("+hi\n+there"));
+        assert_eq!(call.patch.as_deref(), Some("@@\n+hi\n+there"));
         assert_eq!(call.parent.as_ref().unwrap().0, "toolu_parent");
         let edit = tool_call(
             "Edit",
             &json!({"file_path": "a", "old_string": "x\ny", "new_string": "z"}),
             None,
         );
-        assert_eq!(edit.patch.as_deref(), Some("-x\n-y\n+z"));
+        assert_eq!(edit.patch.as_deref(), Some("@@\n-x\n-y\n+z"));
         let bash = tool_call(
             "Bash",
             &json!({"command": "cargo build\n&& echo done"}),
@@ -705,6 +745,41 @@ mod tests {
     }
 
     #[test]
+    fn an_edit_request_says_what_would_change_or_nothing_at_all() {
+        let ask = |tool: &str, input: Value| {
+            approval_request(&json!({"tool_name": tool, "input": input}), token())
+                .unwrap()
+                .edits
+        };
+        let edits = ask(
+            "Edit",
+            json!({"file_path": "/w/q.sql", "old_string": "-- old", "new_string": "-- new\nselect"}),
+        );
+        assert_eq!(edits.len(), 1);
+        assert_eq!(edits[0].kind, ProposedEditKind::Modify);
+        assert_eq!(edits[0].diff, "@@\n--- old\n+-- new\n+select");
+        let every = ask(
+            "Edit",
+            json!({"file_path": "/w/a", "old_string": "a", "new_string": "b", "replace_all": true}),
+        );
+        assert_eq!(every[0].kind, ProposedEditKind::ModifyEvery);
+        let write = ask("Write", json!({"file_path": "/w/a", "content": "hi"}));
+        assert_eq!(
+            (&write[0].kind, write[0].diff.as_str()),
+            (&ProposedEditKind::Overwrite, "@@\n+hi")
+        );
+        let several = json!({"file_path": "/w/a", "edits": [
+            {"old_string": "a", "new_string": "b"}, {"old_string": "c", "new_string": "d"}]});
+        assert_eq!(ask("MultiEdit", several)[0].diff, "@@\n-a\n+b\n@@\n-c\n+d");
+        // A part that cannot be read would go unseen, so none of it is shown.
+        let unreadable = json!({"file_path": "/w/a", "edits": [
+            {"old_string": "a", "new_string": "b"}, {"old_string": "c"}]});
+        assert!(ask("MultiEdit", unreadable).is_empty());
+        let cell = json!({"notebook_path": "/w/n.ipynb", "new_source": "x"});
+        assert!(ask("NotebookEdit", cell).is_empty());
+    }
+
+    #[test]
     fn permission_requests_offer_only_allow_once_and_deny() {
         let request = json!({"subtype": "can_use_tool", "tool_name": "Bash", "input": {"command": "rm -rf build"},
             "description": "Remove the build directory", "permission_suggestions": [{"type": "setMode", "mode": "acceptEdits"}]});
@@ -720,6 +795,7 @@ mod tests {
             [ALLOW, DENY]
         );
         assert!(approval.choices[0].allows && !approval.choices[1].allows);
+        assert!(approval.edits.is_empty());
         let write = approval_request(
             &json!({"tool_name": "Write", "input": {"file_path": "/w/a"}}),
             token(),

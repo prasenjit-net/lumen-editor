@@ -143,6 +143,10 @@ pub(crate) enum Command {
     ToggleBottomPanel,
     ToggleOutput,
     ToggleAgentPanel,
+    /// Go to the chat that waits for you; with none, show or hide the panel.
+    OpenAgents,
+    /// Describe a failed run in the agent's message box, without sending it.
+    AskToFix(super::task_runs::RunId),
     /// Open the notifications list under its bell.
     ShowNotifications,
     /// Show comparisons as one list, or side by side again.

@@ -73,8 +73,11 @@ pub(crate) struct Live {
     pub(crate) prompts: VecDeque<QueuedPrompt>,
     current: Option<Ticket>,
     turn: Option<TurnId>,
-    /// An answer waiting for a slot before it is sent to the provider.
-    held_reply: Option<HeldReply>,
+    /// Answers waiting for a slot before they are sent to the provider. An agent
+    /// can ask several things at once, so there may be more than one.
+    held_replies: Vec<HeldReply>,
+    /// Requests that were answered and not yet settled: no second answer is sent.
+    answered: Vec<RequestToken>,
     pub(crate) error: Option<String>,
     /// What the provider reported when the session became ready.
     pub(crate) capabilities: Option<Box<lumen_agent_core::Capabilities>>,
@@ -110,6 +113,25 @@ enum HeldReply {
 }
 
 impl Live {
+    /// It asked something that has no answer yet, not even one on its way.
+    fn waits_for_you(&self) -> bool {
+        let approvals = self.model.pending_approvals.iter().map(|r| &r.token);
+        let questions = self.model.pending_questions.iter().map(|r| &r.token);
+        approvals
+            .chain(questions)
+            .any(|token| !self.answered.contains(token))
+    }
+}
+
+impl HeldReply {
+    fn token(&self) -> &RequestToken {
+        match self {
+            Self::Approval(token, ..) | Self::Question(token, _) => token,
+        }
+    }
+}
+
+impl Live {
     fn new() -> Self {
         Self {
             model: SessionModel::default(),
@@ -118,7 +140,8 @@ impl Live {
             prompts: VecDeque::new(),
             current: None,
             turn: None,
-            held_reply: None,
+            held_replies: Vec::new(),
+            answered: Vec::new(),
             error: None,
             capabilities: None,
             config_in_flight: 0,
@@ -140,7 +163,8 @@ enum Pending {
     Prepare(SessionId),
     Start(SessionId),
     Interrupt,
-    Reply,
+    /// An answer; a refusal is shown on the session.
+    Reply(Box<RequestToken>),
     /// A settings change; a refusal is shown on the session.
     Config(SessionId),
     /// Giving up the provider session; a refusal leaves it to be released later.
@@ -157,6 +181,8 @@ pub(crate) struct AgentHub {
     now: Box<dyn Fn() -> u64 + Send>,
     /// Set when the registry changed and should be saved.
     pub(crate) registry_dirty: bool,
+    /// Sessions that asked for something and were not reported yet.
+    asked: Vec<SessionId>,
     /// Shutdown operations still open, per provider; `Some` once shutdown began.
     shutdown_ops: Option<Vec<(ProviderId, OperationId)>>,
 }
@@ -182,6 +208,7 @@ impl AgentHub {
             next_client_id: 1,
             now: Box::new(system_seconds),
             registry_dirty: false,
+            asked: Vec::new(),
             shutdown_ops: None,
         }
     }
@@ -441,9 +468,47 @@ impl AgentHub {
         let Some(ticket) = live.current else {
             return;
         };
-        live.held_reply = Some(reply);
+        let token = reply.token().clone();
+        if live.answered.contains(&token) {
+            return;
+        }
+        live.answered.push(token);
+        live.held_replies.push(reply);
         self.scheduler.user_answered(ticket);
         self.run_scheduler();
+        // An earlier answer may have given the turn its slot back already.
+        if self.scheduler.phase(ticket) == Some(Phase::Executing) {
+            self.send_held_replies(session);
+        }
+    }
+
+    /// Whether an answer to `token` is on its way, so it is not offered again.
+    pub(crate) fn is_answered(&self, token: &RequestToken) -> bool {
+        self.live(token.session)
+            .is_some_and(|live| live.answered.contains(token))
+    }
+
+    fn send_held_replies(&mut self, session: SessionId) {
+        let Some(provider) = self.registry.get(session).map(|r| r.provider) else {
+            return;
+        };
+        let held = self
+            .live
+            .get_mut(&session)
+            .map(|live| std::mem::take(&mut live.held_replies))
+            .unwrap_or_default();
+        for reply in held {
+            let token = reply.token().clone();
+            let operation = match reply {
+                HeldReply::Approval(token, decision, note) => AgentOperation::ReplyApproval {
+                    token,
+                    decision,
+                    note,
+                },
+                HeldReply::Question(token, reply) => AgentOperation::ReplyQuestion { token, reply },
+            };
+            self.submit(provider, operation, Pending::Reply(Box::new(token)));
+        }
     }
 
     /// Queue a settings change. Changes go to the provider one at a time, each
@@ -554,7 +619,8 @@ impl AgentHub {
         };
         live.prompts.clear();
         live.current = None;
-        live.held_reply = None;
+        live.held_replies.clear();
+        live.answered.clear();
         live.release_now = true;
         if live.turn.is_some() {
             self.interrupt(session);
@@ -610,7 +676,7 @@ impl AgentHub {
         let Some(live) = self.live.get(&session) else {
             return SessionStatus::Idle;
         };
-        if live.model.needs_attention() {
+        if live.waits_for_you() {
             return SessionStatus::NeedsAttention;
         }
         for prompt in &live.prompts {
@@ -653,6 +719,32 @@ impl AgentHub {
         ProviderId::ALL
             .into_iter()
             .any(|provider| self.provider_needs_attention(provider))
+    }
+
+    /// Sessions that asked for something since the last call, oldest first.
+    pub(crate) fn take_asked(&mut self) -> Vec<SessionId> {
+        std::mem::take(&mut self.asked)
+    }
+
+    /// The session that has waited for you most recently in `workspace`, with
+    /// `preferred` first when that one waits too.
+    pub(crate) fn waiting_session(
+        &self,
+        workspace: &std::path::Path,
+        preferred: Option<SessionId>,
+    ) -> Option<SessionId> {
+        self.registry
+            .listing(Some(workspace), false)
+            .into_iter()
+            .filter(|record| self.status(record.id) == SessionStatus::NeedsAttention)
+            .max_by_key(|record| {
+                (
+                    preferred == Some(record.id),
+                    record.updated,
+                    std::cmp::Reverse(record.id.0),
+                )
+            })
+            .map(|record| record.id)
     }
 
     pub(crate) fn wants_repaint(&self) -> bool {
@@ -702,22 +794,7 @@ impl AgentHub {
             return;
         };
         if !fresh {
-            let held = self
-                .live
-                .get_mut(&session)
-                .and_then(|l| l.held_reply.take());
-            let operation = match held {
-                Some(HeldReply::Approval(token, decision, note)) => AgentOperation::ReplyApproval {
-                    token,
-                    decision,
-                    note,
-                },
-                Some(HeldReply::Question(token, reply)) => {
-                    AgentOperation::ReplyQuestion { token, reply }
-                }
-                None => return,
-            };
-            self.submit(provider, operation, Pending::Reply);
+            self.send_held_replies(session);
             return;
         }
         let live = self.live_mut(session);
@@ -813,7 +890,8 @@ impl AgentHub {
             live.idle_since = now;
             live.transcript_dirty = true;
             live.preparing = false;
-            live.held_reply = None;
+            live.held_replies.clear();
+            live.answered.clear();
             live.error = error;
         }
         self.registry.touch(session, now, Some(outcome));
@@ -855,7 +933,13 @@ impl AgentHub {
                     self.settle(pending, outcome);
                 }
             }
+            AgentEvent::ApprovalResolved { token } | AgentEvent::QuestionResolved { token } => {
+                if let Some(live) = session.and_then(|s| self.live.get_mut(&s)) {
+                    live.answered.retain(|answered| answered != token);
+                }
+            }
             AgentEvent::ApprovalRequested(_) | AgentEvent::QuestionRequested(_) => {
+                self.asked.extend(session);
                 if let Some(ticket) = session
                     .and_then(|s| self.live.get(&s))
                     .and_then(|l| l.current)
@@ -1021,10 +1105,13 @@ impl AgentHub {
             (Pending::Config(session), _) => self.config_settled(session),
             // Interrupt, reply and housekeeping results need no follow-up: their
             // effects arrive as events. A failed reply is shown on the session.
-            (Pending::Reply, OperationOutcome::Failed(error)) => {
-                let message = format!("The answer was not delivered: {}", describe(error));
-                for live in self.live.values_mut().filter(|l| l.model.needs_attention()) {
-                    live.error = Some(message.clone());
+            (Pending::Reply(token), OperationOutcome::Failed(error)) => {
+                if let Some(live) = self.live.get_mut(&token.session)
+                    && live.model.needs_attention()
+                {
+                    live.error = Some(format!("The answer was not delivered: {}", describe(error)));
+                    // It can be answered again.
+                    live.answered.retain(|answered| *answered != *token);
                 }
             }
             _ => {}
@@ -1418,6 +1505,32 @@ mod tests {
             hub.live(a).unwrap().model.last_outcome,
             Some(TurnOutcome::Completed)
         );
+    }
+
+    #[test]
+    fn two_requests_at_once_each_get_their_own_answer_exactly_once() {
+        let mut hub = hub();
+        let a = hub.create_session(ProviderId::Codex, "/repo".into());
+        hub.send(a, text("two: things")).unwrap();
+        settle(&mut hub, |h| {
+            h.live(a).unwrap().model.pending_approvals.len() == 2
+        });
+        let requests = hub.live(a).unwrap().model.pending_approvals.clone();
+        let allow = ApprovalDecisionId("accept".into());
+        hub.reply_approval(a, requests[1].token.clone(), allow.clone(), None);
+        // A second press before the provider confirms it changes nothing.
+        assert!(hub.is_answered(&requests[1].token) && !hub.is_answered(&requests[0].token));
+        hub.reply_approval(a, requests[1].token.clone(), allow.clone(), None);
+        settle(&mut hub, |h| {
+            h.live(a).unwrap().model.pending_approvals.len() == 1
+        });
+        let left = &hub.live(a).unwrap().model.pending_approvals[0];
+        assert_eq!(left.token, requests[0].token, "the other still waits");
+        assert_eq!(hub.status(a), SessionStatus::NeedsAttention);
+        hub.reply_approval(a, requests[0].token.clone(), allow, None);
+        assert_ne!(hub.status(a), SessionStatus::NeedsAttention);
+        settle(&mut hub, |h| idle(h, a));
+        assert_eq!(hub.live(a).unwrap().error, None);
     }
 
     #[test]

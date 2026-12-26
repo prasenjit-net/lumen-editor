@@ -1,6 +1,7 @@
 //! Application orchestration: shared commands, workflows and frame ordering.
 pub(crate) mod agent_hub;
 pub(crate) mod agent_panel;
+mod ask_fix;
 pub(crate) mod capture;
 pub(crate) mod chat_attachments;
 mod chat_links;

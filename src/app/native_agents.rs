@@ -82,6 +82,68 @@ impl LumenApp {
         }
     }
 
+    /// The top bar's button. A chat that waits for you comes first, unless it is
+    /// the one on screen; then the button shows and hides the panel.
+    pub(super) fn open_agents(&mut self, ctx: &egui::Context) {
+        let shown = self.shown_chat();
+        let workspace = self.chat_workspace();
+        let waiting = self
+            .view
+            .native_agents
+            .as_ref()
+            .filter(|_| self.view.settings.boolean("agent.enabled"))
+            .and_then(|hub| hub.waiting_session(&workspace, shown));
+        match waiting {
+            Some(id) if shown != Some(id) => self.open_chat(id, ctx),
+            _ => self.toggle_agent_panel(),
+        }
+    }
+
+    /// The chat on screen, if the panel shows one.
+    fn shown_chat(&self) -> Option<SessionId> {
+        let provider = self.view.agent_panel.active_provider();
+        (self.view.agents.open
+            && self.view.agent_panel.mode(provider) == super::agent_panel::TabMode::Chat)
+            .then(|| self.view.agent_panel.current(provider))
+            .flatten()
+    }
+
+    /// Say that a chat which is not on screen waits for you, and open it from there.
+    fn announce_waiting_chats(&mut self) {
+        let Some(hub) = self.view.native_agents.as_mut() else {
+            return;
+        };
+        let asked = hub.take_asked();
+        let shown = self.shown_chat();
+        for id in asked {
+            let Some(hub) = self.view.native_agents.as_ref() else {
+                return;
+            };
+            if shown == Some(id)
+                || hub.status(id) != super::agent_hub::SessionStatus::NeedsAttention
+            {
+                continue;
+            }
+            let (Some(record), Some(live)) = (hub.registry.get(id), hub.live(id)) else {
+                continue;
+            };
+            let wants = match live.model.pending_approvals.last() {
+                Some(request) if request.plan.is_some() => "has a plan to review",
+                Some(request) if !request.edits.is_empty() => "has an edit to review",
+                Some(_) => "needs your permission",
+                None => "has a question",
+            };
+            let notice = super::notices::NoticeDraft::new(
+                super::notices::Severity::Info,
+                format!("{} {wants}", record.provider.label()),
+            )
+            .detail(record.title.clone())
+            .action("Review", super::command::Command::OpenChat(id))
+            .key(format!("agent {}", id.0));
+            self.announce(notice);
+        }
+    }
+
     /// Tab click: show that provider's chat (or History, as it was left).
     pub(super) fn agent_select_provider(&mut self, provider: ProviderId, ctx: &egui::Context) {
         self.view.agent_panel.select_provider(provider);
@@ -233,6 +295,10 @@ impl LumenApp {
             return;
         };
         hub.tick();
+        self.announce_waiting_chats();
+        let Some(hub) = self.view.native_agents.as_mut() else {
+            return;
+        };
         if let Some(dir) = &self.native_transcripts_dir {
             for (provider, native, items) in hub.take_dirty_transcripts() {
                 if let Err(error) =
@@ -1490,8 +1556,12 @@ mod tests {
         settle(&mut app, &ctx);
         let output = frame(&mut app, &ctx, 1000.0);
         assert_eq!(visible_text_rect(&output, "Claude Code").unwrap(), before);
-        let warning = visible_text_rect(&output, crate::icon::WARNING).unwrap();
-        assert!(warning.top() < 35.0, "status belongs to the tab");
+        // By its size: a floating panel fades in, so its colors differ a little.
+        let dot = output.shapes.iter().find_map(|shape| match &shape.shape {
+            egui::Shape::Circle(circle) if circle.radius == 4.0 => Some(circle.center),
+            _ => None,
+        });
+        assert!(dot.unwrap().y < 35.0, "status belongs to the tab");
         let names: Vec<_> = output
             .platform_output
             .accesskit_update
@@ -1686,6 +1756,92 @@ mod tests {
                 "navigation does not leak to another session"
             );
         }
+    }
+
+    fn asked(app: &mut LumenApp, ctx: &egui::Context, prompt: &str) -> SessionId {
+        app.execute(Command::NativeNewSession(ProviderId::Codex), ctx);
+        let id = app.view.agent_panel.visible_chat().unwrap();
+        app.view.agent_panel.draft_mut(id).push_str(prompt);
+        app.execute(Command::ChatSend(id), ctx);
+        settle(app, ctx);
+        id
+    }
+
+    #[test]
+    fn an_edit_shows_every_file_before_it_is_allowed_and_says_editing_until_then() {
+        let (mut app, ctx) = fixture();
+        let id = asked(&mut app, &ctx, "edit: scan");
+        let output = settled_frame(&mut app, &ctx);
+        for text in [
+            "2 files to review",
+            "Not applied yet",
+            "scan.rs",
+            "-     old_call();",
+            "+     new_call();",
+            "scan.md",
+            "New",
+            "+ How scanning works",
+        ] {
+            assert!(has_text(&output, text), "{text}");
+        }
+        click_text(&mut app, &ctx, "Allow once");
+        settle(&mut app, &ctx);
+        let hub = app.view.native_agents.as_ref().unwrap();
+        assert!(hub.live(id).unwrap().model.pending_approvals.is_empty());
+        let output = settled_frame(&mut app, &ctx);
+        assert!(!has_text(&output, "Not applied yet"));
+    }
+
+    #[test]
+    fn a_chat_that_waits_off_screen_is_announced_and_the_agents_button_goes_to_it() {
+        let (mut app, ctx) = fixture();
+        let id = asked(&mut app, &ctx, "slow: start");
+        app.execute(Command::ChatStop(id), &ctx);
+        settle(&mut app, &ctx);
+        app.view.agent_panel.draft_mut(id).push_str("edit: scan");
+        app.execute(Command::ChatSend(id), &ctx);
+        app.execute(Command::ToggleAgentPanel, &ctx);
+        settle(&mut app, &ctx);
+        app.view.notices.deliver(0.0);
+        let notice = app.view.notices.list().next().expect("a notice").clone();
+        assert_eq!(notice.text, "Codex has an edit to review");
+        assert_eq!(notice.actions[0].command, Command::OpenChat(id));
+        assert_eq!(app.view.notices.list().count(), 1, "said once");
+
+        // From another provider's tab it switches; on screen it hides the panel.
+        app.execute(Command::NativeNewSession(ProviderId::Claude), &ctx);
+        app.execute(Command::OpenAgents, &ctx);
+        assert_eq!(app.view.agent_panel.visible_chat(), Some(id));
+        assert!(app.view.agents.open);
+        app.execute(Command::OpenAgents, &ctx);
+        assert!(!app.view.agents.open);
+        app.execute(Command::OpenAgents, &ctx);
+        assert!(app.view.agents.open);
+    }
+
+    #[test]
+    fn opening_a_chat_gives_the_message_box_the_keyboard_docked_or_floating() {
+        for width in [700.0, 1400.0] {
+            let (mut app, ctx) = fixture();
+            app.view.agents.open = false;
+            frame(&mut app, &ctx, width);
+            app.execute(Command::NativeNewSession(ProviderId::Codex), &ctx);
+            let id = app.view.agent_panel.visible_chat().unwrap();
+            for _ in 0..2 {
+                frame(&mut app, &ctx, width);
+            }
+            let typed = vec![egui::Event::Text("hello".into())];
+            frame_with_events(&mut app, &ctx, width, typed);
+            assert_eq!(app.view.agent_panel.draft(id), "hello", "at {width}");
+        }
+    }
+
+    #[test]
+    fn a_request_on_screen_is_not_announced_as_well() {
+        let (mut app, ctx) = fixture();
+        asked(&mut app, &ctx, "approve: x");
+        app.view.notices.deliver(0.0);
+        assert_eq!(app.view.notices.list().count(), 0);
     }
 
     #[test]

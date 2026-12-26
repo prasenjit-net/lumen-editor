@@ -156,6 +156,18 @@ pub(crate) fn lamp_dot(ui: &egui::Ui, center: egui::Pos2) {
     ui.painter().circle_filled(center, 4.0, colors.lamp);
 }
 
+/// Offers to describe a failure to the agent. The message is only written, so
+/// this is a quiet button and not the primary action.
+pub(crate) fn ask_to_fix_button(ui: &mut egui::Ui) -> bool {
+    let colors = crate::ui::theme::palette(ui.visuals());
+    let text = format!("{}  Ask to fix", icon::AGENT);
+    ui.add(egui::Button::new(
+        RichText::new(text).size(12.0).color(colors.text),
+    ))
+    .on_hover_text("Describe this failure in the agent's message box. You send it.")
+    .clicked()
+}
+
 /// Text for a badge count: "99+" past two digits.
 pub(crate) fn badge_text(count: usize) -> String {
     if count > 99 {
@@ -416,8 +428,19 @@ pub(crate) struct PanelTab<'a> {
     pub(crate) command: Command,
     /// Hover text; empty for none.
     pub(crate) tooltip: &'a str,
-    /// A fixed-width status slot. An empty glyph reserves room while idle.
-    pub(crate) indicator: Option<(&'static str, Color32)>,
+    /// A fixed-width status slot, kept while there is nothing to mark.
+    pub(crate) indicator: Option<TabMark>,
+}
+
+/// What an agent's tab says about its chats.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum TabMark {
+    Nothing,
+    /// Waiting for you.
+    Lamp,
+    /// Working.
+    Spinner,
+    Glyph(&'static str, Color32),
 }
 
 /// Text size of the tabs in a panel header.
@@ -477,8 +500,8 @@ pub(crate) fn tabbed_panel_header_with_menu(
                     let response = ui
                         .scope(|ui| {
                             ui.set_max_width(MAX_TAB_WIDTH);
-                            if let Some((glyph, color)) = tab.indicator {
-                                return indicated_tab(ui, tab, glyph, color);
+                            if let Some(mark) = tab.indicator {
+                                return indicated_tab(ui, tab, mark);
                             }
                             ui.add(
                                 egui::Label::new(
@@ -530,12 +553,7 @@ pub(crate) fn tabbed_panel_header_with_menu(
 }
 
 /// Agent status changes must not resize tabs or change their widget identity.
-fn indicated_tab(
-    ui: &mut egui::Ui,
-    tab: &PanelTab<'_>,
-    glyph: &str,
-    color: Color32,
-) -> egui::Response {
+fn indicated_tab(ui: &mut egui::Ui, tab: &PanelTab<'_>, mark: TabMark) -> egui::Response {
     let colors = crate::ui::theme::palette(ui.visuals());
     let font = crate::ui::theme::medium(ui.ctx(), TAB_TEXT);
     let foreground = if tab.active {
@@ -558,13 +576,18 @@ fn indicated_tab(
         galley,
         foreground,
     );
-    ui.painter().text(
-        egui::pos2(rect.right() - STATUS_WIDTH / 2.0, rect.center().y),
-        egui::Align2::CENTER_CENTER,
-        glyph,
-        font,
-        color,
-    );
+    let center = egui::pos2(rect.right() - STATUS_WIDTH / 2.0, rect.center().y);
+    match mark {
+        TabMark::Nothing => {}
+        TabMark::Lamp => lamp_dot(ui, center),
+        TabMark::Spinner => egui::Spinner::new()
+            .color(colors.info)
+            .paint_at(ui, egui::Rect::from_center_size(center, Vec2::splat(11.0))),
+        TabMark::Glyph(glyph, color) => {
+            ui.painter()
+                .text(center, egui::Align2::CENTER_CENTER, glyph, font, color);
+        }
+    }
     if response.has_focus() {
         ui.painter().rect_stroke(
             rect.expand(2.0),
@@ -1163,7 +1186,12 @@ mod tests {
         let ctx = egui::Context::default();
         configure_ui(&ctx);
         let mut previous = None;
-        for glyph in ["", icon::REFRESH, icon::WARNING, icon::ERROR] {
+        for mark in [
+            TabMark::Nothing,
+            TabMark::Lamp,
+            TabMark::Spinner,
+            TabMark::Glyph(icon::ERROR, Color32::WHITE),
+        ] {
             let _ = ctx.run(egui::RawInput::default(), |ctx| {
                 egui::CentralPanel::default().show(ctx, |ui| {
                     let tab = PanelTab {
@@ -1171,9 +1199,9 @@ mod tests {
                         active: false,
                         command: Command::AgentSelectProvider(lumen_agent_core::ProviderId::Codex),
                         tooltip: "Status of background chat",
-                        indicator: Some((glyph, Color32::WHITE)),
+                        indicator: Some(mark),
                     };
-                    let response = indicated_tab(ui, &tab, glyph, Color32::WHITE);
+                    let response = indicated_tab(ui, &tab, mark);
                     if let Some((id, rect)) = previous {
                         assert_eq!(response.id, id);
                         assert_eq!(response.rect, rect);
@@ -1202,9 +1230,9 @@ mod tests {
                         active: false,
                         command: Command::AgentSelectProvider(lumen_agent_core::ProviderId::Codex),
                         tooltip: "Status of background chat",
-                        indicator: Some((icon::ERROR, Color32::WHITE)),
+                        indicator: Some(TabMark::Glyph(icon::ERROR, Color32::WHITE)),
                     };
-                    activated = indicated_tab(ui, &tab, icon::ERROR, Color32::WHITE).clicked();
+                    activated = indicated_tab(ui, &tab, TabMark::Lamp).clicked();
                 });
             },
         );

@@ -89,10 +89,16 @@ pub(crate) fn parse(patch: &str, locations: &[PathBuf]) -> Option<Vec<PatchFile>
             }
         } else if line.starts_with("@@") {
             in_hunk = true;
-            file_mut(&mut files).lines.push(PatchLine {
-                kind: PatchLineKind::Hunk,
-                text: line.to_string(),
-            });
+            let lines = &mut file_mut(&mut files).lines;
+            // A header without line numbers only separates one part from the next.
+            let bare = line.trim_end() == "@@";
+            if !bare || !lines.is_empty() {
+                let text = if bare { "…" } else { line };
+                lines.push(PatchLine {
+                    kind: PatchLineKind::Hunk,
+                    text: text.to_string(),
+                });
+            }
         } else if in_hunk || line.starts_with(['+', '-']) {
             let (kind, text) = match line.as_bytes().first() {
                 Some(b'+') => (PatchLineKind::Added, &line[1..]),

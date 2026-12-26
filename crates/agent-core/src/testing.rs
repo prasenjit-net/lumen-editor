@@ -18,8 +18,8 @@ use crate::{
         SessionConfig, SessionSummary,
     },
     event::{
-        AgentEvent, ApprovalChoice, ApprovalRequest, PlanReview, Question, QuestionOption,
-        QuestionRequest, RiskLevel, TurnOutcome, TypedAnswer,
+        AgentEvent, ApprovalChoice, ApprovalRequest, PlanReview, ProposedEdit, ProposedEditKind,
+        Question, QuestionOption, QuestionRequest, RiskLevel, TurnOutcome, TypedAnswer,
     },
     launcher::{Child, ChildEvent, ChildLauncher, ChildSpec, ExitInfo, LaunchError, Wake},
     model::{MessagePhase, ToolCall, ToolKind, ToolStatus},
@@ -45,14 +45,32 @@ struct ActiveTurn {
 enum TurnKind {
     /// Waits for an interrupt.
     Slow,
-    Approval(RequestToken),
+    /// Waits until each of these is answered.
+    Approval(Vec<RequestToken>),
     /// Waits for a proposed plan to be approved or sent back.
     Plan(RequestToken),
     Question(RequestToken),
 }
 
+/// The file changes an `edit:` prompt asks to make.
+pub fn scripted_edits() -> Vec<ProposedEdit> {
+    vec![
+        ProposedEdit {
+            path: "/repo/src/scan.rs".into(),
+            kind: ProposedEditKind::Modify,
+            diff: "@@ -1,2 +1,2 @@\n fn scan() {\n-    old_call();\n+    new_call();".into(),
+        },
+        ProposedEdit {
+            path: "/repo/docs/scan.md".into(),
+            kind: ProposedEditKind::Create,
+            diff: "@@\n+How scanning works".into(),
+        },
+    ]
+}
+
 /// A deterministic backend. The prompt text selects the behavior:
-/// `approve:` asks for an approval, `ask:` asks a question, `slow:` runs until
+/// `approve:` asks for an approval, `edit:` for one with file changes, `two:` for
+/// two at once, `ask:` asks a question, `slow:` runs until
 /// interrupted, `crash:` kills the runtime mid-turn, anything else is echoed.
 pub struct FakeBackend {
     descriptor: ProviderDescriptor,
@@ -505,8 +523,12 @@ impl FakeBackend {
         }
         let turn_name = turn.0.clone();
         let item = move |n: u64| crate::ItemId(format!("{turn_name}-{n}"));
-        if text.starts_with("approve:") {
+        if ["approve:", "edit:", "two:"]
+            .iter()
+            .any(|start| text.starts_with(start))
+        {
             let token = self.token(session, &turn);
+            let mut tokens = vec![token.clone()];
             let mut call = ToolCall::new(ToolKind::Command, "touch note.txt");
             call.status = ToolStatus::Pending;
             self.emit(
@@ -543,12 +565,41 @@ impl FakeBackend {
                             risk: RiskLevel::Low,
                         },
                     ],
+                    edits: if text.starts_with("edit:") {
+                        scripted_edits()
+                    } else {
+                        vec![]
+                    },
                     plan: None,
                 }),
             );
+            if text.starts_with("two:") {
+                let second = self.token(session, &turn);
+                tokens.push(second.clone());
+                self.emit(
+                    None,
+                    Some(session),
+                    Some(turn.clone()),
+                    AgentEvent::ApprovalRequested(ApprovalRequest {
+                        token: second,
+                        summary: "Run another command".into(),
+                        command: Some("touch other.txt".into()),
+                        paths: vec![],
+                        choices: vec![ApprovalChoice {
+                            id: ApprovalDecisionId("accept".into()),
+                            label: "Allow the other".into(),
+                            scope: "this command".into(),
+                            allows: true,
+                            risk: RiskLevel::Medium,
+                        }],
+                        edits: vec![],
+                        plan: None,
+                    }),
+                );
+            }
             self.sessions.get_mut(&session).expect("exists").active = Some(ActiveTurn {
                 turn,
-                kind: TurnKind::Approval(token),
+                kind: TurnKind::Approval(tokens),
             });
         } else if text.starts_with("plan:") {
             let token = self.token(session, &turn);
@@ -584,6 +635,7 @@ impl FakeBackend {
                         choice("plan_approve", "Approve", true),
                         choice("plan_keep", "Keep planning", false),
                     ],
+                    edits: vec![],
                     plan: Some(PlanReview {
                         text: SCRIPTED_PLAN.into(),
                         file: Some("/plans/scanner.md".into()),
@@ -685,7 +737,8 @@ impl FakeBackend {
         let record = self.sessions.get(&token.session)?;
         let active = record.active.as_ref()?;
         let matches = match &active.kind {
-            TurnKind::Approval(t) | TurnKind::Plan(t) | TurnKind::Question(t) => t == token,
+            TurnKind::Approval(waiting) => waiting.contains(token),
+            TurnKind::Plan(t) | TurnKind::Question(t) => t == token,
             TurnKind::Slow => false,
         };
         (matches && token.generation == self.generation && active.turn == token.turn)
@@ -724,8 +777,21 @@ impl FakeBackend {
             None,
             Some(session),
             Some(turn.clone()),
-            AgentEvent::ApprovalResolved { token },
+            AgentEvent::ApprovalResolved {
+                token: token.clone(),
+            },
         );
+        if let Some(active) = self
+            .sessions
+            .get_mut(&session)
+            .and_then(|s| s.active.as_mut())
+            && let TurnKind::Approval(waiting) = &mut active.kind
+        {
+            waiting.retain(|other| *other != token);
+            if !waiting.is_empty() {
+                return;
+            }
+        }
         if plan {
             // What the agent was told, for a UI test to check.
             let item = crate::ItemId(format!("{}-decision", turn.0));
@@ -921,7 +987,8 @@ impl AgentBackend for FakeBackend {
                 .active
                 .as_ref()
                 .and_then(|a| match &a.kind {
-                    TurnKind::Approval(t) | TurnKind::Plan(t) => Some((t.clone(), true)),
+                    TurnKind::Approval(waiting) => Some((waiting.first()?.clone(), true)),
+                    TurnKind::Plan(t) => Some((t.clone(), true)),
                     TurnKind::Question(t) => Some((t.clone(), false)),
                     TurnKind::Slow => None,
                 });

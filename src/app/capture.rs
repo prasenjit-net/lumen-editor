@@ -162,6 +162,9 @@ fn command_named(name: &str) -> Option<Step> {
             "src/parser.rs".into(),
             crate::services::source_control::DiffSide::Working,
         )),
+        "claude" => Some(Command::NativeNewSession(
+            lumen_agent_core::ProviderId::Claude,
+        )),
         "chat" => Some(Command::NativeNewSession(
             lumen_agent_core::ProviderId::Codex,
         )),

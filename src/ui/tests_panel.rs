@@ -110,6 +110,7 @@ impl Workbench<'_> {
                     ui.set_min_size(ui.available_size());
                     ui.set_min_height(ui.available_height());
                     let run = self.view.task_runs.tests_run();
+                    let can_ask = self.view.can_ask_agent();
                     let mut actions = Vec::new();
                     if let Some(run) = run {
                         let (glyph, tooltip, command) = if run.is_active() {
@@ -142,7 +143,7 @@ impl Workbench<'_> {
                     egui::Frame::NONE
                         .inner_margin(egui::Margin::symmetric(10, 0))
                         .show(ui, |ui| match run {
-                            Some(run) => report_view(ui, run, &colors, &mut commands),
+                            Some(run) => report_view(ui, run, can_ask, &colors, &mut commands),
                             None => commands.extend(self.no_tests(ui, &colors)),
                         });
                 });
@@ -175,7 +176,13 @@ impl Workbench<'_> {
     }
 }
 
-fn report_view(ui: &mut egui::Ui, run: &TaskRun, colors: &Palette, commands: &mut Vec<Command>) {
+fn report_view(
+    ui: &mut egui::Ui,
+    run: &TaskRun,
+    can_ask: bool,
+    colors: &Palette,
+    commands: &mut Vec<Command>,
+) {
     let report = &run.tests;
     ui.horizontal(|ui| {
         if run.is_active() {
@@ -195,19 +202,26 @@ fn report_view(ui: &mut egui::Ui, run: &TaskRun, colors: &Palette, commands: &mu
                 .color(color),
         );
         let seconds = run.elapsed(Instant::now()).as_secs();
-        ui.add(
-            egui::Label::new(
-                RichText::new(format!(
-                    "{} · {:02}:{:02}",
-                    run.command_line,
-                    seconds / 60,
-                    seconds % 60
-                ))
-                .size(theme::META_SIZE)
-                .color(colors.muted),
-            )
-            .truncate(),
-        );
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if can_ask && run.failed() && super::widgets::ask_to_fix_button(ui) {
+                commands.push(Command::AskToFix(run.id));
+            }
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(format!(
+                            "{} · {:02}:{:02}",
+                            run.command_line,
+                            seconds / 60,
+                            seconds % 60
+                        ))
+                        .size(theme::META_SIZE)
+                        .color(colors.muted),
+                    )
+                    .truncate(),
+                );
+            });
+        });
     });
     ui.add_space(4.0);
     let failures = !report.failures().is_empty();

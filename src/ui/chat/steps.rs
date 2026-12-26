@@ -149,7 +149,7 @@ fn chain(ui: &mut egui::Ui, items: &[TranscriptItem], blocks: &[Block], pass: &m
         if position > 0 {
             ui.add_space(STEP_GAP);
         }
-        let mark = mark(items, block, pass.accent, &colors);
+        let mark = mark(items, block, &colors);
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
             let (gutter, _) =
@@ -182,14 +182,14 @@ fn chain(ui: &mut egui::Ui, items: &[TranscriptItem], blocks: &[Block], pass: &m
     }
 }
 
-fn mark(items: &[TranscriptItem], block: &Block, accent: Color32, colors: &theme::Palette) -> Mark {
+fn mark(items: &[TranscriptItem], block: &Block, colors: &theme::Palette) -> Mark {
     let index = match block {
         Block::Explored(_) => return Mark::Glyph(icon::MAGNIFYING_GLASS, colors.muted),
         Block::Item(index) => *index,
     };
     match &items[index].kind {
         ItemKind::Tool(call) => match call.status {
-            ToolStatus::Pending | ToolStatus::Running => Mark::Spinner(accent),
+            ToolStatus::Pending | ToolStatus::Running => Mark::Spinner(colors.info),
             ToolStatus::Failed => Mark::Glyph(icon::ERROR, colors.error),
             ToolStatus::Declined | ToolStatus::Cancelled => {
                 Mark::Glyph(tool_glyph(call.kind), colors.warning)
@@ -270,12 +270,22 @@ fn tool(ui: &mut egui::Ui, item_id: &str, call: &ToolCall, pass: &mut Transcript
     let mut job = egui::text::LayoutJob::default();
     match edit_summary(call) {
         Some((name, added, removed)) => {
-            job.append("Edited ", 0.0, format(colors.muted));
+            // Only a finished edit has been made.
+            let verb = match call.status {
+                ToolStatus::Completed => "Edited ",
+                ToolStatus::Pending | ToolStatus::Running => "Editing ",
+                ToolStatus::Failed | ToolStatus::Declined | ToolStatus::Cancelled => "Edit ",
+            };
+            job.append(verb, 0.0, format(colors.muted));
             job.append(&name, 0.0, format(colors.text));
             job.append(&format!("  +{added}"), 0.0, format(colors.success));
             job.append(&format!(" −{removed}"), 0.0, format(colors.error));
         }
-        None => job.append(&call.title, 0.0, format(colors.muted)),
+        None => job.append(
+            &within(&call.title, pass.workspace),
+            0.0,
+            format(colors.muted),
+        ),
     }
     let state = match call.status {
         ToolStatus::Failed => Some(("failed", colors.error)),
@@ -327,6 +337,12 @@ fn tool(ui: &mut egui::Ui, item_id: &str, call: &ToolCall, pass: &mut Transcript
                 tool_detail(ui, item_id, call, pass);
             });
     }
+}
+
+/// `title` with paths inside the chat's folder cut to what follows it.
+fn within(title: &str, workspace: &std::path::Path) -> String {
+    let folder = format!("{}{}", workspace.display(), std::path::MAIN_SEPARATOR);
+    title.replace(&folder, "")
 }
 
 /// File name and line counts of a single-file edit, when its patch can be read.
@@ -382,9 +398,13 @@ fn explored(
             if let ItemKind::Tool(call) = &items[index].kind {
                 ui.add(
                     egui::Label::new(
-                        RichText::new(format!("{}  {}", tool_glyph(call.kind), call.title))
-                            .size(theme::META_SIZE)
-                            .color(colors.muted),
+                        RichText::new(format!(
+                            "{}  {}",
+                            tool_glyph(call.kind),
+                            within(&call.title, pass.workspace)
+                        ))
+                        .size(theme::META_SIZE)
+                        .color(colors.muted),
                     )
                     .truncate(),
                 )

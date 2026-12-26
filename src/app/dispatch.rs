@@ -187,6 +187,8 @@ impl LumenApp {
             Command::CloseTests => self.view.task_runs.tests_open = false,
             Command::OpenTestFailure(run, failure) => self.open_test_failure(run, failure),
             Command::ToggleAgentPanel => self.toggle_agent_panel(),
+            Command::OpenAgents => self.open_agents(ctx),
+            Command::AskToFix(run) => self.ask_to_fix(run, ctx),
             Command::ShowNotifications => self.view.notifications_requested = true,
             Command::ToggleInlineDiff => {
                 let inline = !self.view.source_control.diff_inline;

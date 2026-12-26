@@ -135,8 +135,74 @@ pub struct ApprovalRequest {
     pub command: Option<String>,
     pub paths: Vec<PathBuf>,
     pub choices: Vec<ApprovalChoice>,
+    /// The file changes asked about, one entry per file and in the provider's
+    /// order. Empty when the request is not about files or does not say.
+    pub edits: Vec<ProposedEdit>,
     /// Set when the approval is for a plan the agent wants to start on.
     pub plan: Option<PlanReview>,
+}
+
+/// One file an agent asks to change. Nothing has been written yet.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProposedEdit {
+    pub path: PathBuf,
+    pub kind: ProposedEditKind,
+    /// The changed lines as unified-diff hunks, without file headers. Empty when
+    /// no line changes (an empty file, a plain move).
+    pub diff: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ProposedEditKind {
+    Create,
+    Modify,
+    /// The same text is replaced everywhere it occurs, not only where shown.
+    ModifyEvery,
+    /// The whole file is written. The provider does not say what is there now,
+    /// so the diff has no removed lines even when some will be.
+    Overwrite,
+    Delete,
+    MoveTo(PathBuf),
+}
+
+/// A hunk that replaces `old` with `new`. Its header has no line numbers: only
+/// the text is known. It keeps lines such as `-- x` from reading as file headers.
+pub fn replacement_hunk(old: &str, new: &str) -> String {
+    let mut hunk = String::new();
+    let lines = |sign: char, text: &str, hunk: &mut String| {
+        for line in text.lines() {
+            hunk.push('\n');
+            hunk.push(sign);
+            hunk.push_str(line);
+        }
+    };
+    lines('-', old, &mut hunk);
+    lines('+', new, &mut hunk);
+    if hunk.is_empty() {
+        return hunk;
+    }
+    format!("@@{hunk}")
+}
+
+/// `edits` as one patch, each file under its own header.
+pub fn combined_patch(edits: &[ProposedEdit]) -> Option<String> {
+    let files: Vec<String> = edits
+        .iter()
+        .filter(|edit| !edit.diff.is_empty())
+        .map(|edit| {
+            let path = edit.path.display();
+            let (old, new) = match edit.kind {
+                ProposedEditKind::Create => ("/dev/null".into(), format!("b/{path}")),
+                ProposedEditKind::Delete => (format!("a/{path}"), "/dev/null".into()),
+                _ => (format!("a/{path}"), format!("b/{path}")),
+            };
+            format!(
+                "diff --git a/{path} b/{path}\n--- {old}\n+++ {new}\n{}",
+                edit.diff.trim_end_matches('\n')
+            )
+        })
+        .collect();
+    (!files.is_empty()).then(|| files.join("\n"))
 }
 
 /// A plan the agent proposes, to be read before it is approved.

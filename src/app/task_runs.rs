@@ -230,6 +230,12 @@ impl TaskRun {
         }
     }
 
+    /// It ended badly by itself: not while it runs, and not when it was stopped.
+    pub(crate) fn failed(&self) -> bool {
+        self.outcome()
+            .is_some_and(|outcome| !outcome.is_success() && *outcome != RunOutcome::Cancelled)
+    }
+
     pub(crate) fn outcome(&self) -> Option<&RunOutcome> {
         match &self.state {
             RunState::Finished(outcome) => Some(outcome),
@@ -1141,7 +1147,7 @@ impl LumenApp {
             let total = counts.total() + run.tests.waiting();
             detail = format!("{} of {total} tests failed", counts.failed);
         }
-        let failed = !outcome.is_success() && *outcome != RunOutcome::Cancelled;
+        let failed = run.failed();
         let quiet = self.view.notices.quiet || *outcome == RunOutcome::Cancelled;
         let part_of_group = self.view.task_runs.parent_label(id).is_some();
         if part_of_group || (quiet && !failed) {
@@ -1160,12 +1166,14 @@ impl LumenApp {
         } else {
             Command::ShowTaskRun(id)
         };
-        self.announce(
-            NoticeDraft::new(severity, title)
-                .detail(detail)
-                .action("Show", show)
-                .key(key),
-        );
+        let mut notice = NoticeDraft::new(severity, title)
+            .detail(detail)
+            .action("Show", show)
+            .key(key);
+        if failed && self.view.can_ask_agent() {
+            notice = notice.action("Ask to fix", Command::AskToFix(id));
+        }
+        self.announce(notice);
     }
 
     /// Open a problem's file at its line and column.
@@ -1656,6 +1664,69 @@ exit_codes = [0, 3]
         include_bytes!("../../crates/task-core/src/fixtures/cargo_test_failing.txt");
 
     #[test]
+    fn asking_to_fix_writes_the_failure_below_the_draft_and_sends_nothing() {
+        use lumen_agent_core::{ProviderId, testing::FakeBackend};
+        let mut h = Harness::new();
+        h.trust_everything();
+        let backend = Box::new(FakeBackend::new(ProviderId::Codex));
+        h.app.view.native_agents = Some(crate::app::agent_hub::AgentHub::new(
+            vec![(ProviderId::Codex, backend)],
+            crate::model::agent_registry::Registry::new(),
+        ));
+        h.app.view.agent_panel.restore_provider(ProviderId::Codex);
+        h.run("build");
+        let output = TaskEvent::Output(Stream::Stdout, FAILING.to_vec());
+        h.fake.process(0).lock().unwrap().queued.push(output);
+        let id = h.run_at(0).id;
+        h.app.execute(Command::AskToFix(id), &h.ctx);
+        assert!(!h.app.view.agents.open, "a run still going has not failed");
+        h.finish(0, 101);
+        h.poll_at(Instant::now());
+        h.app.view.notices.deliver(0.0);
+        let notice = h.app.view.notices.list().next().unwrap();
+        assert_eq!(notice.actions[1].command, Command::AskToFix(id));
+
+        h.app.execute(Command::AskToFix(id), &h.ctx);
+        let chat = h.app.view.agent_panel.visible_chat().expect("a new chat");
+        let draft = h.app.view.agent_panel.draft(chat).to_owned();
+        assert!(draft.starts_with("3 tests failed."), "{draft}");
+        assert!(
+            draft.contains("tests::adds_wrong at src/lib.rs:"),
+            "{draft}"
+        );
+        *h.app.view.agent_panel.draft_mut(chat) = "Mine first.\n".into();
+        h.app.execute(Command::AskToFix(id), &h.ctx);
+        let draft = h.app.view.agent_panel.draft(chat);
+        assert!(
+            draft.starts_with("Mine first.\n\n3 tests failed."),
+            "{draft}"
+        );
+        let hub = h.app.view.native_agents.as_ref().unwrap();
+        assert!(
+            hub.live(chat).unwrap().prompts.is_empty(),
+            "nothing is sent"
+        );
+    }
+
+    #[test]
+    fn a_failed_task_is_described_by_its_command_and_the_end_of_its_output() {
+        let mut h = Harness::new();
+        h.trust_everything();
+        h.run("build");
+        let output = TaskEvent::Output(Stream::Stderr, b"error: no such file\n".to_vec());
+        h.fake.process(0).lock().unwrap().queued.push(output);
+        h.finish(0, 2);
+        h.poll_at(Instant::now());
+        let prompt = crate::app::ask_fix::fix_prompt(h.run_at(0)).unwrap();
+        assert!(prompt.contains("failed (") && prompt.contains("```\nerror: no such file\n```"));
+        h.run("build");
+        h.finish(1, 0);
+        h.poll_at(Instant::now());
+        let run = h.app.view.task_runs.runs().last().unwrap();
+        assert_eq!(crate::app::ask_fix::fix_prompt(run), None);
+    }
+
+    #[test]
     fn cargo_test_output_becomes_a_report_that_opens_the_failing_line() {
         let mut h = Harness::new();
         h.trust_everything();
@@ -1674,6 +1745,7 @@ exit_codes = [0, 3]
             let notice = h.app.view.notices.list().last().unwrap();
             assert_eq!(notice.detail.as_deref(), Some("3 of 8 tests failed"));
             assert_eq!(notice.actions[0].command, Command::ShowTests);
+            assert_eq!(notice.actions.len(), 1, "no agent to ask");
         }
 
         let run = h.app.view.task_runs.tests_run().unwrap();

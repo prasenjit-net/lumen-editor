@@ -21,7 +21,7 @@ use lumen_agent_core::{
         InputBlock, OperationOutcome, OperationOutput, QuestionAnswer, QuestionReply, Request,
         SessionConfig,
     },
-    event::{AgentEvent, DiagnosticLevel},
+    event::{AgentEvent, DiagnosticLevel, ProposedEdit},
     launcher::{Child, ChildEvent, ChildLauncher, ChildSpec, Wake},
     lines::{Line, LineBuffer},
     model::ToolUpdate,
@@ -146,6 +146,9 @@ pub struct CodexBackend {
     sessions: HashMap<SessionId, Session>,
     threads: HashMap<String, SessionId>,
     server_requests: HashMap<String, ServerRequest>,
+    /// What each file change in progress would do, by its item id: a request to
+    /// approve one names only the item.
+    file_edits: HashMap<(SessionId, String), Vec<ProposedEdit>>,
     models: Vec<convert::ModelInfo>,
     seen: HashSet<ClientRequestId>,
     next_operation: u64,
@@ -202,6 +205,7 @@ impl CodexBackend {
             sessions: HashMap::new(),
             threads: HashMap::new(),
             server_requests: HashMap::new(),
+            file_edits: HashMap::new(),
             models: Vec::new(),
             seen: HashSet::new(),
             next_operation: 1,
@@ -1202,6 +1206,7 @@ impl CodexBackend {
                     record.active = None;
                     record.starting = false;
                 }
+                self.file_edits.retain(|(owner, _), _| *owner != session);
                 // Requests of a finished turn can no longer be answered.
                 let stale: Vec<String> = self
                     .server_requests
@@ -1226,6 +1231,16 @@ impl CodexBackend {
                 let Some(item) = params.get("item") else {
                     return;
                 };
+                if item.get("type").and_then(Value::as_str) == Some("fileChange")
+                    && let Some(id) = item.get("id").and_then(Value::as_str)
+                {
+                    let key = (session, id.to_string());
+                    if method == "item/started" {
+                        self.file_edits.insert(key, convert::proposed_edits(item));
+                    } else {
+                        self.file_edits.remove(&key);
+                    }
+                }
                 let events = if method == "item/started" {
                     convert::item_started(item)
                 } else {
@@ -1233,6 +1248,15 @@ impl CodexBackend {
                 };
                 for event in events {
                     self.emit(None, Some(session), Some(turn.clone()), event);
+                }
+            }
+            // The patch grew after its item started; the tool shows it at the end.
+            "item/fileChange/patchUpdated" => {
+                if let Some((session, _)) = self.session_for(params)
+                    && let Some(id) = params.get("itemId").and_then(Value::as_str)
+                {
+                    self.file_edits
+                        .insert((session, id.to_string()), convert::proposed_edits(params));
                 }
             }
             "item/agentMessage/delta" => {
@@ -1386,7 +1410,14 @@ impl CodexBackend {
         };
         let token = self.token(session, &turn, &id);
         if convert::is_approval_method(method) {
-            let Some(request) = convert::approval_request(method, params, token.clone()) else {
+            let edits = params
+                .get("itemId")
+                .and_then(Value::as_str)
+                .and_then(|item| self.file_edits.get(&(session, item.to_string())))
+                .cloned()
+                .unwrap_or_default();
+            let Some(request) = convert::approval_request(method, params, edits, token.clone())
+            else {
                 return;
             };
             self.server_requests.insert(
@@ -1489,6 +1520,7 @@ impl CodexBackend {
             }
         }
         self.server_requests.clear();
+        self.file_edits.clear();
         // Requests that were in flight have an unknown outcome and are not resent.
         let pending: Vec<_> = self.pending.drain().collect();
         for (_, pending) in pending {

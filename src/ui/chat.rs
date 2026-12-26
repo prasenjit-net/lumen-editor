@@ -17,6 +17,7 @@ use crate::{
     model::{
         agent_scheduler::WaitReason,
         chat_turns::{self, Part, Turn},
+        edit_review::EditReview,
         patch_view::{self, PatchFile, PatchLineKind},
     },
     services::source_control::DiffSide,
@@ -27,8 +28,9 @@ use lumen_agent_core::{
     event::ApprovalRequest,
     model::{ItemKind, ToolCall, ToolKind},
 };
-use std::path::PathBuf;
+use std::{path::PathBuf, rc::Rc};
 
+mod approval;
 mod docked;
 mod plan_review;
 mod questions;
@@ -102,7 +104,9 @@ impl Workbench<'_> {
             0.0
         };
         let (column, inset) = column_layout(width, reserve);
-        let focus_composer = self.view.agent_panel.take_composer_focus();
+        // A floating panel is first drawn unseen, to measure it; the message box
+        // cannot take the keyboard until the frame after.
+        let focus_composer = !ui.is_sizing_pass() && self.view.agent_panel.take_composer_focus();
         let scroll_request = self.view.agent_panel.take_scroll_request(id);
         let draft_empty = self.view.agent_panel.draft_mut(id).trim().is_empty();
         let has_repository = self.view.source_control.snapshot.is_some();
@@ -139,6 +143,7 @@ impl Workbench<'_> {
                                 .inner;
                             if let Some(error) = &live.error {
                                 notice_card(ui, error, colors.error);
+                                ui.add_space(6.0);
                             }
                             let waiting: Vec<RequestToken> = live
                                 .model
@@ -212,6 +217,7 @@ impl Workbench<'_> {
                             draft,
                             &attachments,
                             busy,
+                            status == SessionStatus::NeedsAttention,
                             focus_composer,
                             &mut commands,
                         );
@@ -225,6 +231,17 @@ impl Workbench<'_> {
         let repo_diff = |path: &std::path::Path| {
             snapshot.and_then(|snapshot| agent_panel::changed_file_diff(snapshot, path))
         };
+        // The tool approvals to draw, with what each edit would change.
+        let approvals: Vec<(ApprovalRequest, Option<Rc<EditReview>>, bool)> = hub
+            .live(id)
+            .into_iter()
+            .flat_map(|live| &live.model.pending_approvals)
+            .filter(|request| request.plan.is_none())
+            .map(|request| {
+                let review = self.view.agent_panel.edit_review(request);
+                (request.clone(), review, hub.is_answered(&request.token))
+            })
+            .collect();
         let mut user_tops: Vec<(usize, f32)> = Vec::new();
         let output = ScrollArea::vertical()
             .id_salt(("chat_transcript", id.0))
@@ -257,6 +274,7 @@ impl Workbench<'_> {
                         }
                         let mut pass = TranscriptPass {
                             session: id,
+                            workspace: &workspace,
                             provider,
                             accent,
                             colors: &colors,
@@ -286,17 +304,20 @@ impl Workbench<'_> {
                             turn_view(ui, items, turn, finished, &mut pass);
                         }
                         let mut after_content = !turns.is_empty();
-                        let tool_approvals = live
-                            .model
-                            .pending_approvals
-                            .iter()
-                            .filter(|request| request.plan.is_none());
-                        for request in tool_approvals {
+                        for (request, review, sent) in &approvals {
                             if after_content {
                                 ui.add_space(PART_GAP);
                             }
                             after_content = true;
-                            let response = approval_card(ui, id, request, &colors, pass.commands);
+                            let response = approval::approval_card(
+                                ui,
+                                id,
+                                request,
+                                review.as_deref(),
+                                *sent,
+                                &colors,
+                                pass.commands,
+                            );
                             // Navigation is scoped to this frame and exact request token.
                             // A resolved request or another session cannot inherit it.
                             if review_approval.as_ref() == Some(&request.token) {
@@ -307,7 +328,7 @@ impl Workbench<'_> {
                             if after_content {
                                 ui.add_space(PART_GAP);
                             }
-                            working_indicator(ui, &status, accent, &colors);
+                            working_indicator(ui, &status, &colors);
                         }
                         let end = ui.allocate_response(egui::vec2(1.0, 12.0), egui::Sense::hover());
                         if scroll_request == Some(ScrollRequest::Latest) {
@@ -438,8 +459,12 @@ fn identity_row(
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
                 ui.add(
-                    egui::Label::new(RichText::new(title).size(12.0).strong().color(colors.text))
-                        .truncate(),
+                    egui::Label::new(
+                        RichText::new(title)
+                            .font(theme::semibold(ui.ctx(), 12.5))
+                            .color(colors.text),
+                    )
+                    .truncate(),
                 )
                 .on_hover_text(title);
             },
@@ -530,6 +555,8 @@ fn conversation_navigation(
 struct TranscriptPass<'a> {
     /// Keys expansion state, so the same item id in two chats stays independent.
     session: SessionId,
+    /// The chat's folder; paths inside it are shown without it.
+    workspace: &'a std::path::Path,
     provider: lumen_agent_core::ProviderId,
     accent: Color32,
     colors: &'a theme::Palette,
@@ -596,14 +623,16 @@ fn turn_view(
 
 /// Who is replying, once at the top of each reply.
 fn responder(ui: &mut egui::Ui, pass: &TranscriptPass) {
+    let colors = pass.colors;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
-        ui.label(RichText::new("●").size(9.0).color(pass.accent));
+        let (mark, _) = ui.allocate_exact_size(egui::vec2(9.0, 14.0), egui::Sense::hover());
+        let mark = egui::Rect::from_center_size(mark.center(), egui::Vec2::splat(9.0));
+        ui.painter().rect_filled(mark, 3, pass.accent);
         ui.label(
             RichText::new(pass.provider.label())
-                .size(theme::META_SIZE)
-                .strong()
-                .color(pass.accent),
+                .font(theme::semibold(ui.ctx(), 12.0))
+                .color(colors.text),
         );
     });
 }
@@ -696,11 +725,18 @@ fn user_bubble(ui: &mut egui::Ui, text: &str, colors: &theme::Palette) -> egui::
         egui::Sense::hover(),
     );
     let bubble = egui::Rect::from_min_size(egui::pos2(row.right() - size.x, row.top()), size);
-    ui.painter().rect_filled(bubble, 6.0, colors.input);
+    // The corner nearest the message box is the pointed one: yours, not the agent's.
+    let corners = egui::CornerRadius {
+        se: 3,
+        ..egui::CornerRadius::same(theme::PANE_RADIUS)
+    };
+    ui.painter().rect_filled(bubble, corners, colors.over);
     // Left-aligned inside the bubble (`put` would centre the text).
+    // Letters sit at the top of their line; half of the spare height goes above.
+    let lead = ((TEXT_SIZE * 1.5).round() - TEXT_SIZE * 1.2) / 2.0;
     ui.scope_builder(
         egui::UiBuilder::new()
-            .max_rect(bubble.shrink2(PADDING))
+            .max_rect(bubble.shrink2(PADDING).translate(egui::vec2(0.0, lead)))
             .layout(egui::Layout::top_down(egui::Align::Min)),
         |ui| ui.add(egui::Label::new(job(inner)).wrap().selectable(true)),
     );
@@ -783,8 +819,7 @@ fn patch_files(ui: &mut egui::Ui, item_id: &str, files: &[PatchFile], colors: &t
             ui.add(
                 egui::Label::new(
                     RichText::new(file.display_name())
-                        .size(11.5)
-                        .strong()
+                        .font(theme::semibold(ui.ctx(), 12.0))
                         .color(colors.text),
                 )
                 .truncate(),
@@ -808,8 +843,8 @@ fn patch_files(ui: &mut egui::Ui, item_id: &str, files: &[PatchFile], colors: &t
         job.wrap.max_width = f32::INFINITY;
         for line in &file.lines {
             let (mark, text_color, background) = match line.kind {
-                PatchLineKind::Added => ("+ ", colors.success, colors.success.gamma_multiply(0.15)),
-                PatchLineKind::Removed => ("- ", colors.error, colors.error.gamma_multiply(0.15)),
+                PatchLineKind::Added => ("+ ", colors.diff_added_text, colors.diff_added_bg),
+                PatchLineKind::Removed => ("- ", colors.diff_removed_text, colors.diff_removed_bg),
                 PatchLineKind::Hunk => ("", colors.info, Color32::TRANSPARENT),
                 PatchLineKind::Context => ("  ", colors.muted, Color32::TRANSPARENT),
             };
@@ -889,52 +924,78 @@ fn file_actions(
     }
 }
 
+/// The agent's plan as it works through it, with how far it is.
 fn plan_card(
     ui: &mut egui::Ui,
     entries: &[lumen_agent_core::model::PlanEntry],
     colors: &theme::Palette,
 ) {
     use lumen_agent_core::model::PlanStatus;
+    let done = entries
+        .iter()
+        .filter(|entry| entry.status == PlanStatus::Done)
+        .count();
     Frame::default()
-        .fill(colors.panel)
-        .corner_radius(crate::ui::theme::CONTROL_RADIUS)
-        .inner_margin(Margin::symmetric(10, 6))
+        .fill(colors.raise)
+        .stroke(egui::Stroke::new(1.0_f32, colors.border))
+        .corner_radius(theme::PANE_RADIUS)
+        .inner_margin(Margin::symmetric(12, 9))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(
-                RichText::new("Plan")
-                    .size(10.5)
-                    .strong()
-                    .color(colors.muted),
-            );
+            ui.spacing_mut().item_spacing.y = 6.0;
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new("Plan")
+                        .font(theme::semibold(ui.ctx(), 13.0))
+                        .color(colors.text),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let state = if done == entries.len() {
+                        "Done".to_owned()
+                    } else {
+                        format!("{done} of {}", entries.len())
+                    };
+                    let text = RichText::new(state).size(theme::META_SIZE);
+                    ui.label(text.color(colors.muted));
+                });
+            });
             for entry in entries {
-                let (mark, color) = match entry.status {
-                    PlanStatus::Done => (icon::CHECK, colors.success),
-                    PlanStatus::InProgress => ("▸", colors.info),
-                    PlanStatus::Pending => ("○", colors.muted),
-                };
                 ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    ui.allocate_ui_with_layout(
-                        egui::vec2(14.0, 0.0),
-                        egui::Layout::top_down(egui::Align::Center),
-                        |ui| {
-                            ui.label(
-                                RichText::new(mark)
-                                    .size(crate::ui::theme::META_SIZE)
-                                    .color(color),
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    let (slot, _) =
+                        ui.allocate_exact_size(egui::vec2(14.0, 16.0), egui::Sense::hover());
+                    match entry.status {
+                        PlanStatus::Done => {
+                            ui.painter().text(
+                                slot.center(),
+                                egui::Align2::CENTER_CENTER,
+                                icon::CHECK,
+                                egui::FontId::proportional(12.0),
+                                colors.success,
                             );
-                        },
-                    );
+                        }
+                        PlanStatus::InProgress => {
+                            let at = egui::Rect::from_center_size(
+                                slot.center(),
+                                egui::Vec2::splat(11.0),
+                            );
+                            egui::Spinner::new().color(colors.info).paint_at(ui, at);
+                        }
+                        PlanStatus::Pending => {
+                            let ring = egui::Stroke::new(1.5_f32, colors.muted);
+                            ui.painter().circle_stroke(slot.center(), 4.0, ring);
+                        }
+                    }
+                    let color = if entry.status == PlanStatus::InProgress {
+                        colors.text
+                    } else {
+                        colors.muted
+                    };
                     // A vertical layout wraps the text; a horizontal one would not.
                     ui.vertical(|ui| {
                         ui.set_width(ui.available_width());
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(&entry.text).size(11.5).color(colors.text),
-                            )
-                            .selectable(true),
-                        );
+                        let text = RichText::new(&entry.text).size(12.5).color(color);
+                        ui.add(egui::Label::new(text).selectable(true));
                     });
                 });
             }
@@ -952,114 +1013,6 @@ fn notice_card(ui: &mut egui::Ui, text: &str, color: Color32) {
             ui.set_width(ui.available_width());
             ui.add(egui::Label::new(RichText::new(text).size(11.5).color(color)).selectable(true));
         });
-}
-
-/// A permission request: what the agent wants, the exact command or paths, and
-/// the answers the provider offers - allowing buttons filled, refusals outlined.
-fn approval_card(
-    ui: &mut egui::Ui,
-    id: SessionId,
-    request: &ApprovalRequest,
-    colors: &theme::Palette,
-    commands: &mut Vec<Command>,
-) -> egui::Response {
-    // A warning edge marks the request; the rest of the card stays a quiet panel.
-    let card = Frame::default()
-        .fill(colors.panel)
-        .corner_radius(crate::ui::theme::CONTROL_RADIUS)
-        .inner_margin(Margin {
-            left: 14,
-            right: 12,
-            top: 9,
-            bottom: 9,
-        })
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new(icon::WARNING)
-                        .size(12.0)
-                        .color(colors.warning),
-                );
-                ui.label(
-                    RichText::new("Permission needed")
-                        .size(11.5)
-                        .strong()
-                        .color(colors.warning),
-                );
-            });
-            ui.add(
-                egui::Label::new(
-                    RichText::new(&request.summary)
-                        .size(TEXT_SIZE)
-                        .color(colors.text),
-                )
-                .selectable(true),
-            );
-            if let Some(command) = &request.command {
-                Frame::default()
-                    .fill(colors.bg)
-                    .corner_radius(crate::ui::theme::CONTROL_RADIUS)
-                    .inner_margin(Margin::symmetric(8, 5))
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(format!("$ {command}"))
-                                    .monospace()
-                                    .size(11.5)
-                                    .color(colors.text),
-                            )
-                            .selectable(true),
-                        );
-                    });
-            }
-            for path in &request.paths {
-                ui.label(
-                    RichText::new(format!("{} {}", icon::FILE, path.display()))
-                        .size(crate::ui::theme::META_SIZE)
-                        .color(colors.muted),
-                );
-            }
-            ui.add_space(2.0);
-            ui.horizontal_wrapped(|ui| {
-                for choice in &request.choices {
-                    let label = RichText::new(&choice.label).size(11.5);
-                    let button = if choice.allows {
-                        egui::Button::new(label.color(colors.on_accent)).fill(colors.accent)
-                    } else {
-                        egui::Button::new(label.color(colors.text))
-                    };
-                    if ui
-                        .add(button)
-                        .on_hover_text(format!("Applies to: {}", choice.scope))
-                        .clicked()
-                    {
-                        commands.push(Command::ChatApproval(
-                            id,
-                            request.token.clone(),
-                            choice.id.clone(),
-                            None,
-                        ));
-                    }
-                }
-            });
-        });
-    let rect = card.response.rect;
-    ui.painter().rect_filled(
-        egui::Rect::from_min_max(
-            rect.left_top(),
-            egui::pos2(rect.left() + 3.0, rect.bottom()),
-        ),
-        egui::CornerRadius {
-            nw: 3,
-            sw: 3,
-            ne: 0,
-            se: 0,
-        },
-        colors.warning,
-    );
-    card.response
 }
 
 /// A pinned entry point to approvals, even when the transcript is scrolled away.
@@ -1116,11 +1069,13 @@ fn approval_navigation(ui: &mut egui::Ui, requests: &[ApprovalRequest]) -> Optio
                 } else {
                     format!("{} approvals needed", requests.len())
                 };
+                let (dot, _) = ui.allocate_exact_size(egui::vec2(13.0, 16.0), egui::Sense::hover());
+                super::widgets::lamp_dot(ui, dot.center());
                 ui.add(
                     egui::Label::new(
-                        RichText::new(format!("{} {label}", icon::WARNING))
-                            .size(theme::META_SIZE)
-                            .color(colors.warning),
+                        RichText::new(&label)
+                            .font(theme::medium(ui.ctx(), 12.0))
+                            .color(colors.text),
                     )
                     .truncate(),
                 )
@@ -1131,24 +1086,20 @@ fn approval_navigation(ui: &mut egui::Ui, requests: &[ApprovalRequest]) -> Optio
     selected
 }
 
-/// "Working…" with animated dots, or why the turn has not started.
-fn working_indicator(
-    ui: &mut egui::Ui,
-    status: &SessionStatus,
-    accent: Color32,
-    colors: &theme::Palette,
-) {
-    let time = ui.input(|i| i.time);
-    ui.ctx()
-        .request_repaint_after(std::time::Duration::from_millis(300));
-    let dots = ".".repeat(1 + (time * 2.5) as usize % 3);
-    let (text, color) = match status {
-        SessionStatus::Waiting(_) => (status_text(status), colors.warning),
-        _ => (format!("Working{dots}"), accent),
-    };
+/// A spinner while the agent works, or why the turn has not started.
+fn working_indicator(ui: &mut egui::Ui, status: &SessionStatus, colors: &theme::Palette) {
     ui.horizontal(|ui| {
-        ui.label(RichText::new("●").size(9.0).color(color));
-        ui.label(RichText::new(text).size(11.5).italics().color(color));
+        ui.spacing_mut().item_spacing.x = 8.0;
+        if let SessionStatus::Waiting(_) = status {
+            ui.label(RichText::new(icon::HISTORY).size(12.0).color(colors.muted));
+        } else {
+            ui.add(egui::Spinner::new().size(12.0).color(colors.info));
+        }
+        ui.label(
+            RichText::new(status_text(status))
+                .size(12.0)
+                .color(colors.muted),
+        );
     });
 }
 
@@ -1346,12 +1297,14 @@ fn queue_edit_row(
 /// adds a line (consumed before the text box sees it, only while it has focus
 /// and no IME composition is in progress). Send turns into Stop while the agent
 /// works; typing still queues the next message.
+#[allow(clippy::too_many_arguments)]
 fn composer(
     ui: &mut egui::Ui,
     id: SessionId,
     draft: &mut String,
     attachments: &[Attachment],
     busy: bool,
+    waits_for_you: bool,
     focus: bool,
     commands: &mut Vec<Command>,
 ) {
@@ -1382,7 +1335,7 @@ fn composer(
                 colors.border
             },
         ))
-        .corner_radius(crate::ui::theme::CONTROL_RADIUS)
+        .corner_radius(theme::PANE_RADIUS)
         .inner_margin(Margin::symmetric(10, 8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -1394,8 +1347,10 @@ fn composer(
                     .desired_width(f32::INFINITY)
                     .desired_rows(3)
                     .font(egui::FontId::proportional(13.5))
-                    .hint_text(if busy {
-                        "The agent is working - type to queue the next message…"
+                    .hint_text(if waits_for_you {
+                        "Answer above, or type to queue the next message…"
+                    } else if busy {
+                        "The agent is working. Type to queue the next message…"
                     } else {
                         "Message the agent…"
                     })
@@ -1446,9 +1401,8 @@ fn composer(
                                 egui::Button::new(
                                     RichText::new(format!("{}  Stop", icon::STOP))
                                         .size(12.0)
-                                        .color(colors.error),
+                                        .color(colors.text),
                                 )
-                                .stroke(egui::Stroke::new(1.0_f32, colors.error.gamma_multiply(0.6)))
                                 .corner_radius(crate::ui::theme::CONTROL_RADIUS),
                             )
                             .on_hover_text("Stop the current turn (queued messages are kept)")
@@ -1580,6 +1534,7 @@ mod tests {
             command: None,
             paths: vec![],
             choices: vec![],
+            edits: vec![],
             plan: None,
         }
     }
@@ -1674,7 +1629,7 @@ mod tests {
         ];
         frame(&ctx, &requests, vec![]);
         let (output, _) = frame(&ctx, &requests, vec![]);
-        assert!(text_center(&output, &format!("{} 2 approvals needed", icon::WARNING)).x < 240.0);
+        assert!(text_center(&output, "2 approvals needed").x < 240.0);
         assert_eq!(click(&ctx, &requests, text_center(&output, "Review")), None);
         let (output, _) = frame(&ctx, &requests, vec![]);
         let chosen = click(&ctx, &requests, text_center(&output, "2. Second command"));
@@ -1894,6 +1849,7 @@ mod tests {
         draw(ctx, 360.0, events, |ui| {
             let mut pass = TranscriptPass {
                 session: SessionId(1),
+                workspace: std::path::Path::new("/w"),
                 provider: lumen_agent_core::ProviderId::Codex,
                 accent: colors.codex,
                 colors: &colors,
