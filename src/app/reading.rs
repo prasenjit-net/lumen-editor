@@ -325,10 +325,7 @@ impl LumenApp {
             self.view.agents.open = before.agents;
             self.view.reading.spotlight = before.spotlight;
             if bottom != before.bottom {
-                self.view.terminal.open = false;
-                self.view.output.open = false;
-                self.view.problems.open = false;
-                self.view.task_runs.panel_open = false;
+                self.view.close_bottom_views();
                 if before.bottom.is_some() {
                     self.view.bottom_restore = before.bottom;
                     self.toggle_bottom_panel(ctx);

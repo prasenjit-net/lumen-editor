@@ -53,6 +53,7 @@ mod task_launcher;
 mod task_output;
 mod tasks;
 mod terminal;
+mod tests_panel;
 pub(crate) mod theme;
 pub(crate) mod top_bar;
 mod welcome;

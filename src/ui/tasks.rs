@@ -1,14 +1,16 @@
 //! Run and Debug sidebar: the task list for both scopes. It only reads the catalog
 //! the controller filled and issues typed commands; nothing here touches disk.
 use super::Workbench;
+use super::theme::Palette;
 use crate::{
     app::{
         command::Command,
         task_catalog::{ScopeState, TaskCatalog},
+        task_runs::{RunOutcome, RunState, TaskRun, TaskRuns},
     },
     icon,
 };
-use eframe::egui::{self, RichText, ScrollArea, TextEdit};
+use eframe::egui::{self, Color32, RichText, ScrollArea, TextEdit};
 use lumen_task_core::{Scope, TaskDef, TaskKey};
 
 impl Workbench<'_> {
@@ -33,27 +35,19 @@ impl Workbench<'_> {
         );
         ui.add_space(4.0);
         let mut commands = Vec::new();
-        let running: Vec<_> = self
-            .view
-            .task_runs
-            .runs()
-            .iter()
-            .filter(|run| run.is_active())
-            .map(|run| {
-                (
-                    run.id,
-                    self.view.task_runs.title(run.id),
-                    run.elapsed(std::time::Instant::now()),
-                )
-            })
-            .collect();
         ScrollArea::vertical()
             .id_salt("tasks_scroll")
             .auto_shrink(false)
             .show(ui, |ui| {
-                running_section(ui, &running, &colors, &mut commands);
                 for scope in [Scope::Workspace, Scope::User] {
-                    scope_section(ui, &self.view.tasks, scope, &colors, &mut commands);
+                    scope_section(
+                        ui,
+                        &self.view.tasks,
+                        &self.view.task_runs,
+                        scope,
+                        &colors,
+                        &mut commands,
+                    );
                 }
             });
         for command in commands {
@@ -62,50 +56,10 @@ impl Workbench<'_> {
     }
 }
 
-fn running_section(
-    ui: &mut egui::Ui,
-    running: &[(crate::app::task_runs::RunId, String, std::time::Duration)],
-    colors: &super::theme::Palette,
-    commands: &mut Vec<Command>,
-) {
-    if running.is_empty() {
-        return;
-    }
-    ui.add_space(6.0);
-    ui.label(
-        RichText::new(format!("RUNNING ({})", running.len()))
-            .size(crate::ui::theme::META_SIZE)
-            .color(colors.muted),
-    );
-    for (id, title, elapsed) in running {
-        ui.horizontal(|ui| {
-            let seconds = elapsed.as_secs();
-            let stop = ui
-                .add(egui::Button::new(icon::STOP).frame(false))
-                .on_hover_text("Stop task");
-            if stop.clicked() {
-                commands.push(Command::StopTaskRun(*id));
-            }
-            let show = ui
-                .add(
-                    egui::Label::new(
-                        RichText::new(format!("{title}   {:02}:{:02}", seconds / 60, seconds % 60))
-                            .size(12.0),
-                    )
-                    .sense(egui::Sense::click())
-                    .truncate(),
-                )
-                .on_hover_text("Show output");
-            if show.clicked() {
-                commands.push(Command::ShowTaskRun(*id));
-            }
-        });
-    }
-}
-
 fn scope_section(
     ui: &mut egui::Ui,
     catalog: &TaskCatalog,
+    runs: &TaskRuns,
     scope: Scope,
     colors: &super::theme::Palette,
     commands: &mut Vec<Command>,
@@ -185,52 +139,156 @@ fn scope_section(
                 ui.label(muted("No matching tasks."));
             }
             for task in visible {
-                task_row(ui, catalog, scope, task, colors, commands);
+                task_row(ui, catalog, runs, scope, task, colors, commands);
             }
         }
+    }
+}
+
+/// Icon and words for how a task's newest run is going or went. Only runs of this
+/// session are known; before the first one the row shows its command.
+fn last_run(
+    task: &TaskDef,
+    run: Option<&TaskRun>,
+    colors: &Palette,
+) -> (&'static str, Color32, String) {
+    let Some(run) = run else {
+        let command = match (&task.command, &task.args) {
+            (Some(command), args) if args.is_empty() => command.clone(),
+            (Some(command), args) => format!("{command} {}", args.join(" ")),
+            (None, _) => "Runs several tasks".into(),
+        };
+        return (icon::CHECKLIST, colors.muted, command);
+    };
+    let now = std::time::Instant::now();
+    let Some(outcome) = run.outcome() else {
+        let seconds = run.elapsed(now).as_secs();
+        let verb = if run.state == RunState::Stopping {
+            "Stopping"
+        } else {
+            "Running"
+        };
+        let text = format!("{verb} · {:02}:{:02}", seconds / 60, seconds % 60);
+        return ("", colors.info, text);
+    };
+    let ago = run
+        .ended
+        .map_or(0, |ended| now.saturating_duration_since(ended).as_secs());
+    let ago = super::git_history_tab::relative_time(ago as i64, 0);
+    match outcome {
+        RunOutcome::Cancelled => (icon::STOP, colors.muted, format!("Stopped {ago}")),
+        outcome if outcome.is_success() => (icon::CHECK, colors.success, format!("Last run {ago}")),
+        RunOutcome::TimedOut => (icon::WARNING, colors.warning, format!("Timed out {ago}")),
+        _ => (icon::ERROR, colors.error, format!("Failed {ago}")),
     }
 }
 
 fn task_row(
     ui: &mut egui::Ui,
     catalog: &TaskCatalog,
+    runs: &TaskRuns,
     scope: Scope,
     task: &TaskDef,
     colors: &super::theme::Palette,
     commands: &mut Vec<Command>,
 ) {
+    const HEIGHT: f32 = 44.0;
+    const BUTTON: f32 = 24.0;
     let key = TaskKey::new(scope, &task.id);
     let selected = catalog.selected.as_ref() == Some(&key);
-    // Group (and a check for the group default) sit at the right edge.
-    let tag = task.group.as_ref().map(|group| {
-        if task.is_default {
+    let run = runs.latest_for(&key);
+    let active = run.filter(|run| run.is_active());
+    let (glyph, color, state) = last_run(task, run, colors);
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), HEIGHT),
+        egui::Sense::click(),
+    );
+    response.widget_info(|| {
+        let text = format!("{}, {state}", task.label);
+        egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, selected, text)
+    });
+    let hovered = ui.rect_contains_pointer(rect);
+    super::widgets::paint_row(ui, rect, selected, hovered, response.has_focus());
+    let mark = egui::pos2(rect.left() + 18.0, rect.center().y);
+    if active.is_some() {
+        let at = egui::Rect::from_center_size(mark, egui::Vec2::splat(14.0));
+        egui::Spinner::new().color(color).paint_at(ui, at);
+    } else {
+        let font = egui::FontId::proportional(14.0);
+        ui.painter()
+            .text(mark, egui::Align2::CENTER_CENTER, glyph, font, color);
+    }
+    let button = egui::Rect::from_center_size(
+        egui::pos2(rect.right() - 6.0 - BUTTON / 2.0, rect.center().y),
+        egui::Vec2::splat(BUTTON),
+    );
+    // Group (and a check for the group default) sit before the button.
+    let mut right = button.left() - 6.0;
+    if let Some(group) = &task.group {
+        let tag = if task.is_default {
             format!("{group} {}", icon::CHECK)
         } else {
             group.clone()
-        }
-    });
-    let hover = format!(
+        };
+        let font = egui::FontId::proportional(crate::ui::theme::META_SIZE);
+        let room = rect.width() * 0.3;
+        let galley = super::widgets::fit_galley(ui, &tag, font, colors.muted, room);
+        right -= galley.size().x;
+        let at = egui::pos2(right, rect.center().y - galley.size().y / 2.0);
+        ui.painter().galley(at, galley, colors.muted);
+        right -= 8.0;
+    }
+    let left = rect.left() + 34.0;
+    let state_color = if color == colors.error {
+        color
+    } else {
+        colors.muted
+    };
+    for (text, font, color, y) in [
+        (
+            task.label.as_str(),
+            super::theme::medium(ui.ctx(), 13.0),
+            colors.text,
+            14.0,
+        ),
+        (
+            state.as_str(),
+            egui::FontId::proportional(crate::ui::theme::META_SIZE),
+            state_color,
+            31.0,
+        ),
+    ] {
+        let galley = super::widgets::fit_galley(ui, text, font, color, (right - left).max(0.0));
+        let at = egui::pos2(left, rect.top() + y - galley.size().y / 2.0);
+        ui.painter().galley(at, galley, color);
+    }
+    let (glyph, tip, command) = match active {
+        Some(run) => (
+            icon::STOP,
+            format!("Stop {}", task.label),
+            Command::StopTaskRun(run.id),
+        ),
+        None => (
+            icon::PLAY,
+            format!("Run {}", task.label),
+            Command::RunTask(key.clone()),
+        ),
+    };
+    let stopping = active.is_some_and(|run| run.state == RunState::Stopping);
+    let pressed = ui
+        .add_enabled_ui(!stopping, |ui| {
+            ui.put(button, egui::Button::new(glyph).frame(false))
+        })
+        .inner
+        .on_hover_text(&tip);
+    if super::widgets::named(pressed, !stopping, &tip).clicked() {
+        commands.push(command);
+    }
+    let response = response.on_hover_text(format!(
         "{} · {}\nDouble-click to run",
         task.id,
         task.command.as_deref().unwrap_or("compound task")
-    );
-    let response = ui
-        .with_layout(egui::Layout::top_down_justified(egui::Align::LEFT), |ui| {
-            let mut button =
-                egui::Button::selectable(selected, RichText::new(&task.label).size(12.0))
-                    .frame_when_inactive(selected)
-                    .min_size(egui::vec2(ui.available_width(), 22.0));
-            if let Some(tag) = tag {
-                button = button.right_text(
-                    RichText::new(tag)
-                        .size(crate::ui::theme::META_SIZE)
-                        .color(colors.muted),
-                );
-            }
-            ui.add(button)
-        })
-        .inner
-        .on_hover_text(hover);
+    ));
     let enter = response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
     if response.double_clicked() || enter {
         commands.push(Command::RunTask(key.clone()));
@@ -238,6 +296,14 @@ fn task_row(
         commands.push(Command::SelectTask(key.clone()));
     }
     response.context_menu(|ui| {
+        if let Some(run) = run
+            && ui
+                .button(format!("{}  Show Output", icon::OUTPUT))
+                .clicked()
+        {
+            commands.push(Command::ShowTaskRun(run.id));
+            ui.close();
+        }
         if ui.button(format!("{}  Run", icon::PLAY)).clicked() {
             commands.push(Command::RunTask(key.clone()));
             ui.close();
@@ -425,6 +491,44 @@ mod tests {
         app.view.tasks.filter = "tests".into();
         let all = texts(&settle(&mut app, &ctx)).join("\n");
         assert!(all.contains("Run tests") && !all.contains("Build all"));
+    }
+
+    #[test]
+    fn a_row_says_how_its_newest_run_went() {
+        use super::last_run;
+        let colors = crate::ui::theme::Theme::Dark.palette();
+        let mut build = task("build", "Build all", None);
+        build.args = vec!["build".into(), "--release".into()];
+        assert_eq!(last_run(&build, None, &colors).2, "cargo build --release");
+
+        let mut group = task("all", "Everything", None);
+        group.command = None;
+        assert_eq!(last_run(&group, None, &colors).2, "Runs several tasks");
+    }
+
+    #[test]
+    fn the_button_on_a_row_asks_to_run_that_task_without_selecting_it() {
+        let (mut app, ctx) = app();
+        let output = settle(&mut app, &ctx);
+        let row = find(&output, "Run tests");
+        let buttons: Vec<_> = output
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if text.galley.job.text == crate::icon::PLAY => {
+                    Some(text.pos + text.galley.size() / 2.0)
+                }
+                _ => None,
+            })
+            .filter(|at| (at.y - row.center().y).abs() < 22.0)
+            .collect();
+        assert_eq!(buttons.len(), 1, "one button on the row");
+        click(&mut app, &ctx, buttons[0], &mut 1.0);
+        assert_eq!(app.view.tasks.selected, None);
+        assert!(
+            app.view.task_pending.is_some() || !app.view.status.is_empty(),
+            "the task was asked to run"
+        );
     }
 
     #[test]

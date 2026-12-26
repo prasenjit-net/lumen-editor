@@ -576,6 +576,7 @@ impl Workbench<'_> {
         let bottom = self.view.terminal.open
             || self.view.output.open
             || self.view.problems.open
+            || self.view.task_runs.tests_open
             || (self.view.task_runs.panel_open && self.view.task_runs.selected_run().is_some());
         for (glyph, shown, name, command) in [
             (

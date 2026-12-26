@@ -20,6 +20,7 @@ pub(crate) enum BottomView {
     Terminal,
     Output,
     Problems,
+    Tests,
     Run(super::task_runs::RunId),
 }
 
@@ -33,6 +34,8 @@ impl LumenApp {
             Some(BottomView::Output)
         } else if view.problems.open {
             Some(BottomView::Problems)
+        } else if view.task_runs.tests_open {
+            Some(BottomView::Tests)
         } else if view.task_runs.panel_open {
             view.task_runs
                 .selected_run()
@@ -47,15 +50,13 @@ impl LumenApp {
     pub(crate) fn toggle_bottom_panel(&mut self, ctx: &egui::Context) {
         if let Some(shown) = self.visible_bottom_view() {
             self.view.bottom_restore = Some(shown);
-            self.view.terminal.open = false;
-            self.view.output.open = false;
-            self.view.problems.open = false;
-            self.view.task_runs.panel_open = false;
+            self.view.close_bottom_views();
             return;
         }
         match self.view.bottom_restore {
             Some(BottomView::Output) => self.show_output(),
             Some(BottomView::Problems) => self.show_problems(),
+            Some(BottomView::Tests) => self.show_tests(),
             Some(BottomView::Run(id)) if self.view.task_runs.get(id).is_some() => {
                 self.show_task_run(id);
             }
@@ -65,19 +66,21 @@ impl LumenApp {
 
     /// Open the Output tab in the bottom panel (the terminal session keeps running).
     pub(crate) fn show_output(&mut self) {
+        self.view.close_bottom_views();
         self.view.output.open = true;
-        self.view.terminal.open = false;
-        self.view.problems.open = false;
-        self.view.task_runs.panel_open = false;
         self.view.output.scroll_to_bottom = true;
     }
 
     /// Open the Problems tab in the bottom panel (the terminal session keeps running).
     pub(crate) fn show_problems(&mut self) {
+        self.view.close_bottom_views();
         self.view.problems.open = true;
-        self.view.terminal.open = false;
-        self.view.output.open = false;
-        self.view.task_runs.panel_open = false;
+    }
+
+    /// Open the Tests tab in the bottom panel (the test run keeps going).
+    pub(crate) fn show_tests(&mut self) {
+        self.view.close_bottom_views();
+        self.view.task_runs.tests_open = true;
     }
 
     pub(crate) fn toggle_output(&mut self) {
@@ -183,6 +186,14 @@ mod tests {
         app.execute(Command::ToggleBottomPanel, &ctx);
         app.execute(Command::ToggleBottomPanel, &ctx);
         assert_eq!(app.visible_bottom_view(), Some(BottomView::Output));
+        app.execute(Command::ShowTests, &ctx);
+        assert_eq!(app.visible_bottom_view(), Some(BottomView::Tests));
+        app.execute(Command::ToggleBottomPanel, &ctx);
+        assert_eq!(app.visible_bottom_view(), None);
+        app.execute(Command::ToggleBottomPanel, &ctx);
+        assert_eq!(app.visible_bottom_view(), Some(BottomView::Tests));
+        app.execute(Command::CloseTests, &ctx);
+        assert_eq!(app.visible_bottom_view(), None);
     }
 
     #[test]

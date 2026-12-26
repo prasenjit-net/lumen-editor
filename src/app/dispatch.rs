@@ -180,6 +180,12 @@ impl LumenApp {
                 super::output::clear_text_selection(ctx);
                 self.show_problems();
             }
+            Command::ShowTests => {
+                super::output::clear_text_selection(ctx);
+                self.show_tests();
+            }
+            Command::CloseTests => self.view.task_runs.tests_open = false,
+            Command::OpenTestFailure(run, failure) => self.open_test_failure(run, failure),
             Command::ToggleAgentPanel => self.toggle_agent_panel(),
             Command::ShowNotifications => self.view.notifications_requested = true,
             Command::ToggleInlineDiff => {

@@ -2,6 +2,7 @@
 //! planning. No egui, native processes or filesystem I/O: storage adapters live
 //! in `services/` and orchestration in `app/`.
 
+mod cargo_test;
 mod digest;
 mod edit;
 mod matcher;
@@ -13,6 +14,9 @@ mod vars;
 
 use std::collections::BTreeMap;
 
+pub use cargo_test::{
+    TestCase, TestCounts, TestFailure, TestLocation, TestProgram, TestReport, TestStatus,
+};
 pub use digest::execution_digest;
 pub use edit::{EditError, existing_ids, new_file, remove_task, upsert_task};
 pub use matcher::{MAX_MATCH_LINE, Matcher, Problem, validate_pattern};

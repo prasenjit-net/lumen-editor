@@ -587,6 +587,10 @@ fn palette_commands() -> Vec<(String, Command)> {
             Command::ToggleBottomPanel,
         ),
         (
+            format!("{}  View: Tests", icon::CHECKLIST),
+            Command::ShowTests,
+        ),
+        (
             format!("{}  View: Problems", icon::WARNING),
             Command::ToggleProblems,
         ),

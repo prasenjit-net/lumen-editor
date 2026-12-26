@@ -15,6 +15,7 @@ pub(super) enum ActiveBottom {
     Terminal,
     Output,
     Problems,
+    Tests,
     /// A task run tab is showing; which one is `task_runs.selected`.
     Run,
 }
@@ -62,6 +63,21 @@ impl Workbench<'_> {
             },
         ];
         let runs = &self.view.task_runs;
+        let failed = runs.tests_run().map_or(0, |run| run.tests.counts().failed);
+        entries.push(BottomTabEntry {
+            label: if failed > 0 {
+                format!("{} Tests", icon::ERROR)
+            } else {
+                "Tests".into()
+            },
+            tooltip: if failed > 0 {
+                format!("{failed} failed in the latest test run")
+            } else {
+                String::new()
+            },
+            active: active == ActiveBottom::Tests,
+            command: Command::ShowTests,
+        });
         for run in runs.runs() {
             let glyph = match &run.state {
                 RunState::Running | RunState::Stopping => icon::PLAY,

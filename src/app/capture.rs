@@ -155,6 +155,8 @@ fn command_named(name: &str) -> Option<Step> {
         )),
         "inline" => Some(Command::ToggleInlineDiff),
         "notifications" => Some(Command::ShowNotifications),
+        "tests" => Some(Command::ShowTests),
+        "run" => Some(Command::RunDefaultTask("test")),
         "bottom" => Some(Command::ToggleBottomPanel),
         "diff" => Some(Command::ShowSourceDiff(
             "src/parser.rs".into(),

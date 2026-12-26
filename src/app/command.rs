@@ -152,6 +152,10 @@ pub(crate) enum Command {
     UndoResult(super::undo::UndoId),
     ShowOutput,
     ShowProblems,
+    ShowTests,
+    CloseTests,
+    /// Go to where a failed test (by its place in the run's report) points.
+    OpenTestFailure(super::task_runs::RunId, usize),
     ShowTerminal,
     CloseOutput,
     ClearOutput,

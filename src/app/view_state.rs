@@ -588,6 +588,16 @@ pub(crate) struct ViewState {
     pub(crate) native_quit_deadline: Option<std::time::Instant>,
 }
 impl ViewState {
+    /// Terminal, Output, Problems, Tests and task runs share one slot; whatever is
+    /// shown next closes the others first. Nothing behind them stops.
+    pub(crate) fn close_bottom_views(&mut self) {
+        self.terminal.open = false;
+        self.output.open = false;
+        self.problems.open = false;
+        self.task_runs.tests_open = false;
+        self.task_runs.panel_open = false;
+    }
+
     /// A Git dialog or confirmation is open over the workbench.
     pub(crate) fn git_modal_open(&self) -> bool {
         self.clone_dialog.is_some()
