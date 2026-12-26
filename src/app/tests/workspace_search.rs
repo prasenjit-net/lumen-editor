@@ -293,3 +293,44 @@ fn failed_write_and_changed_search_inputs_leave_files_intact() {
     assert_eq!(storage.0.borrow().files[&path], "café\r\ncafé");
     assert_eq!(app.view.workspace_search.replaced_files, 0);
 }
+
+#[test]
+fn a_replacement_is_undone_in_the_file_and_its_clean_tab_but_not_over_newer_work() {
+    use super::explorer::{last_notice, press_undo};
+    let (mut app, storage, path) = prepared();
+    let original = storage.0.borrow().files[&path].clone();
+    app.apply_workspace_replace();
+    let replaced = storage.0.borrow().files[&path].clone();
+    assert_ne!(replaced, original);
+    app.open_file(path.clone());
+    press_undo(&mut app);
+    assert_eq!(storage.0.borrow().files[&path], original);
+    assert_eq!(app.editor.files[0].text, original);
+    assert_eq!(app.view.status, "Replacement undone");
+
+    for (newer, dirty, reason) in [
+        (Some("newer"), false, "changed since"),
+        (None, true, "unsaved edits"),
+    ] {
+        let (mut app, storage, path) = prepared();
+        app.apply_workspace_replace();
+        app.open_file(path.clone());
+        app.editor.files[0].dirty = dirty;
+        if let Some(text) = newer {
+            let mut storage = storage.0.borrow_mut();
+            storage.files.insert(path.clone(), text.into());
+        }
+        let before = storage.0.borrow().files[&path].clone();
+        press_undo(&mut app);
+        assert_eq!(storage.0.borrow().files[&path], before);
+        let (_, detail) = last_notice(&mut app);
+        assert!(detail.contains(reason), "{detail}");
+    }
+
+    let (mut app, storage, path) = prepared();
+    app.apply_workspace_replace();
+    storage.0.borrow_mut().fail_writes = true;
+    press_undo(&mut app);
+    assert_eq!(storage.0.borrow().files[&path], replaced);
+    assert_eq!(last_notice(&mut app).0, "Put back 0 of 1 files");
+}

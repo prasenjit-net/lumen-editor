@@ -305,3 +305,93 @@ fn escape_cancels_delete_without_calling_storage() {
             .contains(Path::new("project/src"))
     );
 }
+
+/// Press Undo on the newest notice.
+pub(super) fn press_undo(app: &mut LumenApp) {
+    app.view.notices.deliver(0.0);
+    let undo = app
+        .view
+        .notices
+        .list()
+        .next()
+        .and_then(|notice| notice.actions.first())
+        .filter(|action| action.label == "Undo")
+        .expect("an Undo is offered")
+        .command
+        .clone();
+    app.execute(undo, &egui::Context::default());
+}
+
+pub(super) fn last_notice(app: &mut LumenApp) -> (String, String) {
+    app.view.notices.deliver(0.0);
+    let notice = app.view.notices.list().next().expect("a notice");
+    (
+        notice.text.clone(),
+        notice.detail.clone().unwrap_or_default(),
+    )
+}
+
+#[test]
+fn undoing_a_delete_restores_the_files_their_tabs_and_unsaved_edits() {
+    let (mut app, storage) = workspace();
+    storage
+        .0
+        .borrow_mut()
+        .files
+        .insert("project/src/lib.rs".into(), "library".into());
+    app.open_file("project/src/lib.rs".into());
+    edit_active(&mut app, "edited library");
+    app.open_file("project/src/main.rs".into());
+    app.request_delete("project/src".into());
+    app.confirm_delete();
+    assert!(
+        !storage
+            .0
+            .borrow()
+            .files
+            .contains_key(Path::new("project/src/main.rs"))
+    );
+    assert_eq!(app.editor.files.len(), 1, "only the unsaved tab stays");
+    press_undo(&mut app);
+    assert_eq!(
+        storage.0.borrow().files[Path::new("project/src/main.rs")],
+        "original on disk"
+    );
+    assert_eq!(
+        app.editor.active().unwrap().path.as_deref(),
+        Some(Path::new("project/src/main.rs"))
+    );
+    let unsaved = &app.editor.files[0];
+    assert_eq!(
+        unsaved.path.as_deref(),
+        Some(Path::new("project/src/lib.rs"))
+    );
+    assert_eq!(unsaved.text, "edited library");
+    assert!(unsaved.dirty);
+    assert_eq!(app.view.status, "Restored src");
+}
+
+#[test]
+fn undoing_a_delete_never_replaces_a_new_file_and_says_when_the_item_is_gone() {
+    let (mut app, storage) = workspace();
+    let path = PathBuf::from("project/src/main.rs");
+    app.request_delete(path.clone());
+    app.confirm_delete();
+    storage
+        .0
+        .borrow_mut()
+        .files
+        .insert(path.clone(), "newer".into());
+    press_undo(&mut app);
+    assert_eq!(storage.0.borrow().files[&path], "newer");
+    let (title, detail) = last_notice(&mut app);
+    assert_eq!(title, "Could not undo");
+    assert!(detail.contains("stays in the Trash"), "{detail}");
+
+    app.request_delete(path.clone());
+    app.confirm_delete();
+    storage.0.borrow_mut().trash.clear();
+    press_undo(&mut app);
+    assert!(!storage.0.borrow().files.contains_key(&path));
+    assert_eq!(last_notice(&mut app).0, "Could not undo");
+}

@@ -146,6 +146,8 @@ pub(crate) enum Command {
     /// Open the notifications list under its bell.
     ShowNotifications,
     ClearNotifications,
+    /// Take back the result a notice reported, if that is still safe.
+    UndoResult(super::undo::UndoId),
     ShowOutput,
     ShowProblems,
     ShowTerminal,

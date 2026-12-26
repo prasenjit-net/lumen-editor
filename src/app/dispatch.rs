@@ -183,6 +183,7 @@ impl LumenApp {
             Command::ToggleAgentPanel => self.toggle_agent_panel(),
             Command::ShowNotifications => self.view.notifications_requested = true,
             Command::ClearNotifications => self.view.notices.clear(),
+            Command::UndoResult(id) => self.undo_result(id, ctx),
             Command::ToggleOutput => {
                 super::output::clear_text_selection(ctx);
                 self.toggle_output();

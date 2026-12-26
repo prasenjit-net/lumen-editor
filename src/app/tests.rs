@@ -4,7 +4,7 @@ use super::LumenApp;
 use super::command::Command;
 use super::view_state::{Activity, ExplorerSelection};
 use crate::services::{
-    ClipboardRead, ClipboardRequestId, ClipboardService, FileDialogs, FileSystem,
+    ClipboardRead, ClipboardRequestId, ClipboardService, FileDialogs, FileSystem, TrashedEntry,
 };
 use eframe::egui::{self, Vec2};
 use std::{
@@ -39,10 +39,29 @@ struct TestStorage {
     reads: usize,
     writes: Vec<(PathBuf, String)>,
     fail_writes: bool,
+    /// What the last move to the Trash took.
+    trash: Vec<(PathBuf, String)>,
 }
 
 #[derive(Clone, Default)]
 struct MemoryFileSystem(Rc<RefCell<TestStorage>>);
+
+impl MemoryFileSystem {
+    fn remove(&self, path: &Path) -> io::Result<()> {
+        if !self.entry_exists(path) {
+            return Err(io::ErrorKind::NotFound.into());
+        }
+        let mut storage = self.0.borrow_mut();
+        if storage.fail_writes {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        storage.files.retain(|file, _| !file.starts_with(path));
+        storage
+            .directories
+            .retain(|directory| !directory.starts_with(path));
+        Ok(())
+    }
+}
 
 impl FileSystem for MemoryFileSystem {
     fn read_text(&self, path: &Path) -> io::Result<String> {
@@ -110,7 +129,7 @@ impl FileSystem for MemoryFileSystem {
     }
     fn rename_entry(&self, from: &Path, to: &Path) -> io::Result<()> {
         self.copy_entry(from, to)?;
-        self.trash_entry(from)
+        self.remove(from)
     }
     fn copy_entry(&self, from: &Path, to: &Path) -> io::Result<()> {
         if self.entry_exists(to) {
@@ -141,18 +160,29 @@ impl FileSystem for MemoryFileSystem {
         storage.directories.extend(directories);
         Ok(())
     }
-    fn trash_entry(&self, path: &Path) -> io::Result<()> {
-        if !self.entry_exists(path) {
-            return Err(io::ErrorKind::NotFound.into());
+    fn trash_entry(&self, path: &Path) -> io::Result<Option<TrashedEntry>> {
+        let kept: Vec<_> = self
+            .0
+            .borrow()
+            .files
+            .iter()
+            .filter(|(file, _)| file.starts_with(path))
+            .map(|(file, text)| (file.clone(), text.clone()))
+            .collect();
+        self.remove(path)?;
+        self.0.borrow_mut().trash = kept;
+        Ok(Some(TrashedEntry::for_test(path)))
+    }
+    fn restore_trashed(&self, entry: &TrashedEntry) -> io::Result<()> {
+        if self.entry_exists(&entry.original) {
+            return Err(io::ErrorKind::AlreadyExists.into());
         }
         let mut storage = self.0.borrow_mut();
-        if storage.fail_writes {
-            return Err(io::ErrorKind::PermissionDenied.into());
+        let kept = std::mem::take(&mut storage.trash);
+        if kept.is_empty() {
+            return Err(io::ErrorKind::NotFound.into());
         }
-        storage.files.retain(|file, _| !file.starts_with(path));
-        storage
-            .directories
-            .retain(|directory| !directory.starts_with(path));
+        storage.files.extend(kept);
         Ok(())
     }
     fn entry_exists(&self, path: &Path) -> bool {

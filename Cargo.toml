@@ -36,7 +36,6 @@ language-server = []
 [dependencies]
 eframe = "0.33"
 rfd = "0.15"
-trash = "5.2"
 arboard = { version = "3.6", default-features = false }
 alacritty_terminal = "0.25"
 tempfile = "3"
@@ -61,6 +60,10 @@ resvg = { version = "0.48.1", default-features = false }
 
 [dev-dependencies]
 lumen-agent-core = { path = "crates/agent-core", features = ["testing"] }
+
+# Finder does this on macOS, where the crate cannot restore (services/trash.rs).
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+trash = "5.2"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

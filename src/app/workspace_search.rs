@@ -1,5 +1,9 @@
 //! Search lifecycle and guarded workspace replacement.
-use super::LumenApp;
+use super::{
+    LumenApp,
+    notices::{NoticeDraft, Severity},
+    undo::{MAX_REPLACE_BYTES, ReplacedFile, UndoStep},
+};
 use crate::{
     model::search::SearchOptions,
     services::workspace_search::{self, SearchRequest},
@@ -269,6 +273,9 @@ impl LumenApp {
         let Some(results) = &view.results else { return };
         let mut report = Vec::new();
         let mut changed = 0;
+        let mut matches = 0;
+        let mut replaced = Vec::new();
+        let mut kept_bytes = 0;
         for file in &results.files {
             if !view.selected.contains(&file.path) {
                 continue;
@@ -310,21 +317,55 @@ impl LumenApp {
                 &file.original,
                 &replacement,
             ) {
-                Ok(()) => changed += 1,
+                Ok(()) => {
+                    changed += 1;
+                    matches += ranges.len();
+                    kept_bytes += file.original.len() + replacement.len();
+                    if kept_bytes <= MAX_REPLACE_BYTES {
+                        replaced.push(ReplacedFile {
+                            path: file.path.clone(),
+                            before: file.original.clone(),
+                            after: replacement,
+                        });
+                    }
+                }
                 Err(error) => report.push(format!("{}: {error}", file.path.display())),
             }
         }
         view.report = report;
         view.replaced_files = changed;
         view.preview_open = false;
-        self.view.status = if view.report.is_empty() {
-            format!("Replaced matches in {changed} file(s)")
+        let skipped = view.report.len();
+        let title = if changed == 0 {
+            "Nothing was replaced".to_owned()
         } else {
-            format!(
-                "Replaced {changed} file(s); {} skipped or failed — review Search",
-                view.report.len()
-            )
+            let files = if changed == 1 { "file" } else { "files" };
+            let found = if matches == 1 { "match" } else { "matches" };
+            format!("Replaced {matches} {found} in {changed} {files}")
         };
+        let mut notice = NoticeDraft::new(
+            if skipped > 0 {
+                Severity::Warning
+            } else {
+                Severity::Success
+            },
+            title,
+        );
+        if skipped > 0 {
+            notice = notice.detail(format!("{skipped} skipped or failed; see Search"));
+        }
+        // All of it can be taken back, or none of it.
+        if changed > 0
+            && replaced.len() == changed
+            && let Some(root) = self.editor.workspace.clone()
+        {
+            let step = UndoStep::Replace {
+                root,
+                files: replaced,
+            };
+            notice = notice.action("Undo", self.offer_undo(step));
+        }
+        self.announce(notice);
     }
 
     fn workspace_search_current(&self) -> bool {

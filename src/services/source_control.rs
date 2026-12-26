@@ -39,6 +39,11 @@ impl GitChange {
         matches!(self.kind, ChangeKind::Conflict)
     }
 
+    /// Some of it is in the index, ready to commit.
+    pub(crate) fn is_staged(&self) -> bool {
+        !self.is_conflict() && !matches!(self.index, ' ' | '?')
+    }
+
     pub(crate) fn is_submodule(&self) -> bool {
         matches!(self.kind, ChangeKind::Submodule(_))
     }
@@ -429,7 +434,20 @@ pub(crate) trait SourceControlService: Send + Sync {
     /// Restore tracked paths and their index entries from HEAD. Deliberately
     /// excludes untracked files: source control must never emulate `git clean`.
     fn revert(&self, root: &Path, paths: &[PathBuf]) -> Result<(), String>;
+    /// `revert`, keeping what the files were when they are small, plain files.
+    fn revert_with_backup(
+        &self,
+        root: &Path,
+        paths: &[PathBuf],
+    ) -> Result<Option<DiscardBackup>, String>;
+    /// Puts discarded files back unless one has changed since.
+    fn restore_discarded(&self, root: &Path, backup: &DiscardBackup) -> Result<(), String>;
     fn commit(&self, root: &Path, message: &str, amend: bool) -> Result<(), String>;
+    /// The current commit, when taking it back can be offered.
+    fn undoable_commit(&self, root: &Path) -> Option<UndoableCommit>;
+    /// Takes that commit off its branch and keeps its changes staged, unless the
+    /// branch has moved or it was pushed.
+    fn undo_commit(&self, root: &Path, commit: &UndoableCommit) -> Result<(), String>;
     fn pull(&self, root: &Path) -> Result<(), String>;
     fn push(&self, root: &Path) -> Result<(), String>;
     fn branches(&self, root: &Path) -> Result<Vec<GitBranch>, String>;
@@ -568,6 +586,9 @@ pub(crate) trait SourceControlService: Send + Sync {
         expected_patch: &str,
     ) -> Result<(), String>;
 }
+
+mod undo;
+pub(crate) use undo::{DiscardBackup, UndoableCommit};
 
 pub(crate) struct LocalGit;
 
@@ -838,6 +859,26 @@ impl SourceControlService for LocalGit {
             paths,
             "discard changes to",
         )
+    }
+
+    fn revert_with_backup(
+        &self,
+        root: &Path,
+        paths: &[PathBuf],
+    ) -> Result<Option<DiscardBackup>, String> {
+        undo::revert_with_backup(root, paths)
+    }
+
+    fn restore_discarded(&self, root: &Path, backup: &DiscardBackup) -> Result<(), String> {
+        undo::restore_discarded(root, backup)
+    }
+
+    fn undoable_commit(&self, root: &Path) -> Option<UndoableCommit> {
+        undo::undoable_commit(root)
+    }
+
+    fn undo_commit(&self, root: &Path, commit: &UndoableCommit) -> Result<(), String> {
+        undo::undo_commit(root, commit)
     }
 
     fn commit(&self, root: &Path, message: &str, amend: bool) -> Result<(), String> {
@@ -3291,7 +3332,7 @@ u UU N... 100644 100644 100644 100644 a b c both.rs\0",
         assert!(!working.contains("+ONE"));
     }
 
-    fn init_repo(root: &Path) {
+    pub(super) fn init_repo(root: &Path) {
         let git = |args: &[&str]| {
             let output = Command::new("git")
                 .arg("-C")
@@ -3511,7 +3552,11 @@ u UU N... 100644 100644 100644 100644 a b c both.rs\0",
         );
     }
 
-    fn git_ok(dir: &Path, args: &[&str]) {
+    pub(super) fn git_ok(dir: &Path, args: &[&str]) {
+        git_output(dir, args);
+    }
+
+    pub(super) fn git_output(dir: &Path, args: &[&str]) -> String {
         let output = Command::new("git")
             .arg("-C")
             .arg(dir)
@@ -3523,6 +3568,7 @@ u UU N... 100644 100644 100644 100644 a b c both.rs\0",
             "{args:?}: {}",
             String::from_utf8_lossy(&output.stderr)
         );
+        String::from_utf8_lossy(&output.stdout).into_owned()
     }
 
     #[test]

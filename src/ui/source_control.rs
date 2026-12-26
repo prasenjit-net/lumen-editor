@@ -2173,42 +2173,49 @@ impl Workbench<'_> {
         } else {
             "Discard changes to these files?"
         };
-        let dialog = super::dialog::Dialog::new(title).width(420.0).show(ctx, |ui| {
-            ui.add(
-                egui::Label::new(
-                    RichText::new("This restores the tracked file and its staged state from HEAD. This cannot be undone in Lumen.")
+        let dialog = super::dialog::Dialog::new(title)
+            .width(420.0)
+            .show(ctx, |ui| {
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(
+                            "This restores the tracked file and its staged state from HEAD.",
+                        )
                         .color(colors.muted),
-                )
-                .wrap(),
-            );
-            ui.label(RichText::new("Untracked files are not removed.").color(colors.muted));
-            ui.add_space(6.0);
-            for path in paths.iter().take(4) {
-                ui.add(egui::Label::new(RichText::new(path.display().to_string()).monospace()).truncate());
-            }
-            if count > 4 {
-                ui.label(RichText::new(format!("…and {} more", count - 4)).color(colors.muted));
-            }
-            if let Some(error) = &error {
-                ui.add(egui::Label::new(RichText::new(error).color(colors.error)).wrap());
-            }
-            super::dialog::footer(ui, |ui| {
-                let discard = ui
-                    .add_enabled_ui(!loading, |ui| {
-                        super::dialog::danger_button(ui, "Discard Changes")
-                    })
-                    .inner;
-                let cancel = ui.button("Cancel");
-                super::dialogs::keep_focus(ui.ctx(), &[&discard, &cancel], &cancel);
-                if discard.clicked() {
-                    Some(true)
-                } else if cancel.clicked() || super::dialogs::escape_pressed(ui.ctx()) {
-                    Some(false)
-                } else {
-                    None
+                    )
+                    .wrap(),
+                );
+                ui.label(RichText::new("Untracked files are not removed.").color(colors.muted));
+                ui.add_space(6.0);
+                for path in paths.iter().take(4) {
+                    ui.add(
+                        egui::Label::new(RichText::new(path.display().to_string()).monospace())
+                            .truncate(),
+                    );
                 }
-            })
-        });
+                if count > 4 {
+                    ui.label(RichText::new(format!("…and {} more", count - 4)).color(colors.muted));
+                }
+                if let Some(error) = &error {
+                    ui.add(egui::Label::new(RichText::new(error).color(colors.error)).wrap());
+                }
+                super::dialog::footer(ui, |ui| {
+                    let discard = ui
+                        .add_enabled_ui(!loading, |ui| {
+                            super::dialog::danger_button(ui, "Discard Changes")
+                        })
+                        .inner;
+                    let cancel = ui.button("Cancel");
+                    super::dialogs::keep_focus(ui.ctx(), &[&discard, &cancel], &cancel);
+                    if discard.clicked() {
+                        Some(true)
+                    } else if cancel.clicked() || super::dialogs::escape_pressed(ui.ctx()) {
+                        Some(false)
+                    } else {
+                        None
+                    }
+                })
+            });
         match dialog.inner.or(dialog.close_clicked.then_some(false)) {
             Some(true) => self.command(Command::ConfirmSourceRevert),
             Some(false) => self.view.source_control.revert_prompt = None,

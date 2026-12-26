@@ -559,6 +559,8 @@ pub(crate) struct ViewState {
     pub(crate) sidebar_visible: bool,
     pub(crate) status: String,
     pub(crate) notices: super::notices::Notices,
+    /// Results that can still be taken back, for the Undo on their notices.
+    pub(crate) undo: super::undo::UndoSteps,
     /// A command asked for the notifications list; its bell opens it when drawn.
     pub(crate) notifications_requested: bool,
     pub(crate) safety_notices: Vec<String>,
@@ -712,6 +714,7 @@ impl Default for ViewState {
             sidebar_visible: true,
             status: "Ready".into(),
             notices: Default::default(),
+            undo: Default::default(),
             notifications_requested: false,
             safety_notices: Vec::new(),
             safety_details_open: false,
