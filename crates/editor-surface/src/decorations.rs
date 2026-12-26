@@ -89,6 +89,14 @@ fn strip_target(strip: Rect, y: f32, content: f32) -> f32 {
         .clamp(0.0, (content - strip.height()).max(0.0))
 }
 
+/// Top of the `first` row and bottom of the `last`.
+fn span(geometry: &TextGeometry, first: usize, last: usize) -> (f32, f32) {
+    (
+        geometry.row_rect(first).top(),
+        geometry.row_rect(last).bottom(),
+    )
+}
+
 impl EditorSurface {
     pub fn set_decorations(&mut self, decorations: Decorations) {
         self.decorations = decorations;
@@ -106,7 +114,6 @@ impl EditorSurface {
         if self.decorations.notes.is_empty() || self.composition.is_some() {
             return;
         }
-        let rows = geometry.row_rects();
         for note in &self.decorations.notes {
             // A folded line has no row of its own, and its header is not where
             // the note belongs.
@@ -116,7 +123,7 @@ impl EditorSurface {
             else {
                 continue;
             };
-            let rect = rows[row];
+            let rect = geometry.row_rect(row);
             if rect.bottom() < text_clip.top() || rect.top() > text_clip.bottom() {
                 continue;
             }
@@ -153,14 +160,13 @@ impl EditorSurface {
         if self.decorations.changes.is_empty() {
             return;
         }
-        let rows = geometry.row_rects();
         let clip = painter.clip_rect();
         let right = gutter.right() - 1.0;
         for change in &self.decorations.changes {
             let Some((first, last)) = geometry.rows_of_lines(&change.lines) else {
                 continue;
             };
-            let (top, bottom) = (rows[first].top(), rows[last].bottom());
+            let (top, bottom) = span(geometry, first, last);
             if bottom < clip.top() || top > clip.bottom() {
                 continue;
             }
@@ -203,8 +209,7 @@ impl EditorSurface {
         let Some((first, last)) = geometry.rows_of_lines(&spotlight.lines) else {
             return;
         };
-        let rows = geometry.row_rects();
-        let (top, bottom) = (rows[first].top(), rows[last].bottom());
+        let (top, bottom) = span(geometry, first, last);
         for (from, to) in [
             (area.top(), top.min(area.bottom())),
             (bottom.max(area.top()), area.bottom()),
@@ -232,9 +237,9 @@ impl EditorSurface {
         let Some(marks) = &self.decorations.strip else {
             return;
         };
-        let content = geometry.size().y + 8.0;
-        let count = geometry.row_count().max(1);
-        let row_height = geometry.size().y / count as f32;
+        let height = geometry.height();
+        let content = height + 8.0;
+        let row_height = height / geometry.row_count().max(1) as f32;
         let painter = ui.painter().with_clip_rect(strip.intersect(ui.clip_rect()));
         // Many marks can land on one pixel; painting each only once keeps a
         // search with thousands of matches cheap. Later marks cover earlier ones.

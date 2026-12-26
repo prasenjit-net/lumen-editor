@@ -116,6 +116,9 @@ impl LumenApp {
         {
             self.execute(Command::Find, ctx);
         }
+        if ctx.input(|input| input.viewport().close_requested()) {
+            self.flush_settings();
+        }
         if ctx.input(|input| input.viewport().close_requested())
             && !self.view.allow_quit
             && (self.editor.has_unsaved_changes()

@@ -102,9 +102,9 @@ impl LineMarks {
         if self.starts_revision != Some(document.revision) {
             self.starts.clear();
             self.starts.push(0);
-            let text = document.text.as_bytes();
-            self.starts
-                .extend(memchr_lines(text).map(|newline| newline + 1));
+            // A string search for the newline is many times faster than a byte loop.
+            let newlines = document.text.match_indices('\n');
+            self.starts.extend(newlines.map(|(at, _)| at + 1));
             self.starts_revision = Some(document.revision);
         }
     }
@@ -126,13 +126,6 @@ impl LineMarks {
             .filter(|(at, functions)| *at == revision && !functions.is_empty())
             .map(|(_, functions)| functions.as_slice())
     }
-}
-
-fn memchr_lines(text: &[u8]) -> impl Iterator<Item = usize> + '_ {
-    text.iter()
-        .enumerate()
-        .filter(|(_, byte)| **byte == b'\n')
-        .map(|(index, _)| index)
 }
 
 /// Panels as they were before Focus mode hid them.

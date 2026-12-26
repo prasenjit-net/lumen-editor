@@ -579,9 +579,10 @@ impl EditorSurface {
                 })
                 .size()
                 .x + 24.0;
+            let size = initial.size();
             let (_, content) = ui.allocate_space(vec2(
-                (initial.size().x + gutter_width + 16.0).max(viewport.width()),
-                (initial.size().y + 8.0).max(viewport.height()),
+                (size.x + gutter_width + 16.0).max(viewport.width()),
+                (size.y + 8.0).max(viewport.height()),
             ));
             let gutter =
                 Rect::from_min_size(viewport_origin, vec2(gutter_width, viewport.height()));
@@ -766,15 +767,11 @@ impl EditorSurface {
                 .painter()
                 .with_clip_rect(gutter.intersect(ui.clip_rect()));
             gutter_painter.rect_filled(gutter, 0, ui.visuals().panel_fill);
-            for (index, row) in geometry.row_rects().iter().enumerate() {
-                // Gutter labels share text row geometry, but only visible
-                // rows need paint commands. Use vertical overlap so empty
-                // lines (zero-width text rows) keep their numbers.
-                if row.bottom() < gutter_painter.clip_rect().top()
-                    || row.top() > gutter_painter.clip_rect().bottom()
-                {
-                    continue;
-                }
+            // Gutter labels share text row geometry, but only visible rows need
+            // paint commands. Rows are found by vertical overlap, so empty lines
+            // (zero-width text rows) keep their numbers.
+            for index in geometry.rows_in(gutter_painter.clip_rect()) {
+                let row = geometry.row_rect(index);
                 gutter_painter.text(
                     Pos2::new(gutter.right() - 8.0, row.top()),
                     Align2::RIGHT_TOP,

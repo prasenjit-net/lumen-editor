@@ -460,7 +460,7 @@ impl TextGeometry {
     }
 
     pub fn row_count(&self) -> usize {
-        self.row_rects().len()
+        self.row_lines.len()
     }
 
     pub(crate) fn source_line_count(&self) -> usize {
@@ -507,6 +507,45 @@ impl TextGeometry {
     pub(crate) fn row_at_y(&self, rows: &[Rect], y: f32) -> Option<usize> {
         rows.iter()
             .position(|rect| rect.top() <= y && y < rect.bottom())
+    }
+
+    /// One row of `row_rects`, without building the others.
+    pub(crate) fn row_rect(&self, row: usize) -> Rect {
+        if let Some(shaped) = &self.shaped {
+            return shaped.row(row, self.origin);
+        }
+        let row = &self.galley().rows[row];
+        Rect::from_min_max(
+            self.origin + egui::vec2(0.0, row.min_y()),
+            self.origin + egui::vec2(row.size.x, row.max_y()),
+        )
+    }
+
+    /// The rows touching the vertical span of `clip`.
+    pub(crate) fn rows_in(&self, clip: Rect) -> Range<usize> {
+        let first_where = |after: &dyn Fn(Rect) -> bool| {
+            let (mut low, mut high) = (0, self.row_count());
+            while low < high {
+                let middle = low + (high - low) / 2;
+                if after(self.row_rect(middle)) {
+                    high = middle;
+                } else {
+                    low = middle + 1;
+                }
+            }
+            low
+        };
+        let first = first_where(&|rect| rect.bottom() >= clip.top());
+        let end = first_where(&|rect| rect.top() > clip.bottom());
+        first..end.max(first)
+    }
+
+    /// Height of the text, as in `size`.
+    pub(crate) fn height(&self) -> f32 {
+        match self.row_count().checked_sub(1) {
+            Some(last) => self.row_rect(last).bottom() - self.origin.y,
+            None => 0.0,
+        }
     }
 
     pub fn row_rects(&self) -> Vec<Rect> {

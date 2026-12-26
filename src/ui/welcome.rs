@@ -172,51 +172,110 @@ fn heading(ui: &mut egui::Ui, text: &str) {
     ui.add_space(4.0);
 }
 
-/// App icon, name and a one-line description.
-fn header(ui: &mut egui::Ui, icon_texture: Option<&egui::TextureHandle>) {
+/// The open project, as the page introduces it.
+struct Project {
+    name: String,
+    branch: Option<String>,
+    changes: usize,
+}
+
+impl Project {
+    fn summary(&self) -> Option<String> {
+        let branch = self.branch.as_ref()?;
+        Some(match self.changes {
+            0 => format!("Nothing to commit on {branch}"),
+            1 => format!("1 changed file on {branch}"),
+            count => format!("{count} changed files on {branch}"),
+        })
+    }
+}
+
+/// App icon beside the project and its state, or beside Lumen's own name.
+fn header(
+    ui: &mut egui::Ui,
+    icon_texture: Option<&egui::TextureHandle>,
+    project: Option<&Project>,
+) -> Option<Command> {
     let colors = crate::ui::theme::palette(ui.visuals());
+    let mut chosen = None;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 14.0;
         if let Some(texture) = icon_texture {
             ui.image((texture.id(), egui::vec2(ICON_SIZE, ICON_SIZE)));
         }
         ui.vertical(|ui| {
-            ui.label(
-                RichText::new("Lumen")
-                    .size(22.0)
-                    .strong()
-                    .color(colors.text),
-            );
-            let tagline = "Edit code, run tasks, commit and ask a coding agent in one window.";
-            ui.add(egui::Label::new(RichText::new(tagline).color(colors.muted)).wrap());
+            let name = project.map_or("Lumen", |project| project.name.as_str());
+            let title = RichText::new(name)
+                .font(crate::ui::theme::semibold(ui.ctx(), 22.0))
+                .color(colors.text);
+            ui.add(egui::Label::new(title).truncate());
+            let Some(project) = project else {
+                let tagline = "Edit code, run tasks, commit and ask a coding agent in one window.";
+                ui.add(egui::Label::new(RichText::new(tagline).color(colors.muted)).wrap());
+                return;
+            };
+            let Some(summary) = project.summary() else {
+                let note = RichText::new("Not a Git repository").color(colors.muted);
+                ui.label(note);
+                return;
+            };
+            if project.changes == 0 {
+                ui.add(egui::Label::new(RichText::new(summary).color(colors.muted)).truncate());
+                return;
+            }
+            let link = egui::Button::new(RichText::new(summary).color(colors.info));
+            let response = ui
+                .add(link.frame(false).truncate())
+                .on_hover_text("Show the changes")
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            if response.clicked() {
+                chosen = Some(Command::ActivateActivity(Activity::SourceControl));
+            }
         });
     });
+    chosen
 }
 
-/// The Start column; returns the command of the entry clicked.
-fn start_links(ui: &mut egui::Ui) -> Option<Command> {
+/// The Start column; returns the command of the entry clicked. Inside a project
+/// it begins with finding things there.
+fn start_links(ui: &mut egui::Ui, in_project: bool) -> Option<Command> {
     heading(ui, "Start");
-    let entries = [
-        (
-            icon::FILE_PLUS,
-            "New Text File",
-            Some("N"),
-            Command::NewUntitled,
-        ),
-        (
-            icon::FILE_ARROW_UP,
-            "Open File",
-            Some("O"),
-            Command::OpenFile,
-        ),
-        (icon::FOLDER_OPEN, "Open Folder", None, Command::OpenFolder),
-        (
+    let mut entries = Vec::new();
+    if in_project {
+        entries.push((
+            icon::MAGNIFYING_GLASS,
+            "Go to a File or Command",
+            Some("K"),
+            Command::SearchEverything,
+        ));
+        entries.push((
+            icon::FILES,
+            "Search the Project",
+            Some("Shift+F"),
+            Command::ShowWorkspaceSearch,
+        ));
+    }
+    entries.push((
+        icon::FILE_PLUS,
+        "New Text File",
+        Some("N"),
+        Command::NewUntitled,
+    ));
+    entries.push((
+        icon::FILE_ARROW_UP,
+        "Open File",
+        Some("O"),
+        Command::OpenFile,
+    ));
+    entries.push((icon::FOLDER_OPEN, "Open Folder", None, Command::OpenFolder));
+    if !in_project {
+        entries.push((
             icon::GIT_BRANCH,
             "Clone Repository…",
             None,
             Command::OpenCloneDialog,
-        ),
-    ];
+        ));
+    }
     let mut chosen = None;
     for (glyph, label, shortcut, command) in entries {
         let shortcut = shortcut.map(super::shortcut::primary);
@@ -301,6 +360,7 @@ impl Workbench<'_> {
         let icon_texture = app_icon(ui.ctx());
         let two_columns = ui.available_width() >= TWO_COLUMNS_FROM;
         let agents = self.view.settings.boolean("agent.enabled");
+        let project = self.open_project();
         let mut chosen: Option<Command> = None;
         egui::ScrollArea::vertical()
             .id_salt("welcome_scroll")
@@ -313,16 +373,17 @@ impl Workbench<'_> {
                     ui.add_space(pad);
                     ui.vertical(|ui| {
                         ui.set_width(content);
-                        header(ui, icon_texture.as_ref());
+                        chosen = header(ui, icon_texture.as_ref(), project.as_ref());
                         ui.add_space(22.0);
                         if two_columns {
                             ui.columns(2, |columns| {
-                                chosen = start_links(&mut columns[0]).or(chosen.take());
+                                chosen = start_links(&mut columns[0], project.is_some())
+                                    .or(chosen.take());
                                 heading(&mut columns[1], "Recent");
                                 self.recent_files_list(&mut columns[1]);
                             });
                         } else {
-                            chosen = start_links(ui).or(chosen.take());
+                            chosen = start_links(ui, project.is_some()).or(chosen.take());
                             ui.add_space(14.0);
                             heading(ui, "Recent");
                             self.recent_files_list(ui);
@@ -337,6 +398,19 @@ impl Workbench<'_> {
         if let Some(command) = chosen {
             self.run_welcome_command(command);
         }
+    }
+
+    fn open_project(&self) -> Option<Project> {
+        let root = self.editor.workspace.as_deref()?;
+        let snapshot = self.view.source_control.snapshot.as_ref();
+        Some(Project {
+            name: root.file_name().map_or_else(
+                || root.display().to_string(),
+                |name| name.to_string_lossy().into_owned(),
+            ),
+            branch: snapshot.map(|snapshot| snapshot.branch.clone()),
+            changes: snapshot.map_or(0, |snapshot| snapshot.changes.len()),
+        })
     }
 
     /// Activating the activity that is already showing would hide it.
@@ -440,6 +514,40 @@ mod tests {
         }
         assert_eq!(app.view.activity, Activity::SourceControl);
         assert!(app.view.sidebar_visible);
+    }
+
+    #[test]
+    fn an_open_project_is_introduced_with_its_branch_and_changes() {
+        use crate::services::source_control::{GitChange, GitSnapshot};
+        for width in [320.0, 900.0] {
+            let ctx = egui::Context::default();
+            configure_ui(&ctx);
+            let mut app = LumenApp::default();
+            app.editor.workspace = Some("/work/garden".into());
+            let output = render(&mut app, &ctx, width, 700.0);
+            assert!(rect_of(&output, "garden").is_some());
+            assert!(rect_of(&output, "Not a Git repository").is_some());
+            assert!(rect_of(&output, "Go to a File or Command").is_some());
+            assert!(rect_of(&output, "Search the Project").is_some());
+
+            for (changes, text) in [
+                (0, "Nothing to commit on main"),
+                (1, "1 changed file on main"),
+                (3, "3 changed files on main"),
+            ] {
+                app.view.source_control.snapshot = Some(GitSnapshot {
+                    root: "/work/garden".into(),
+                    branch: "main".into(),
+                    changes: (0..changes)
+                        .map(|index| GitChange::new(format!("{index}.txt"), ' ', 'M'))
+                        .collect(),
+                    ..Default::default()
+                });
+                let output = render(&mut app, &ctx, width, 700.0);
+                let rect = rect_of(&output, text).unwrap_or_else(|| panic!("{text}"));
+                assert!(rect.right() <= width);
+            }
+        }
     }
 
     #[test]

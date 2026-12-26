@@ -18,6 +18,7 @@ pub(crate) enum OpenMode {
 
 impl LumenApp {
     pub(crate) fn request_quit(&mut self, ctx: &egui::Context) {
+        self.flush_settings();
         if self.guard_quit_for_tasks() {
             return;
         }

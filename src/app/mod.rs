@@ -190,6 +190,7 @@ impl eframe::App for LumenApp {
         }
         self.editor.pin_touched();
         self.sync_project_settings();
+        self.save_due_settings(ctx);
         self.apply_workbench_settings(ctx);
         self.refresh_language_server_status(ctx);
         self.poll_language_server(ctx);

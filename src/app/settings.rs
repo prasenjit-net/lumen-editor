@@ -1,4 +1,6 @@
-//! Scope lifecycle, drafts and persistence orchestration.
+//! Scope lifecycle, drafts and persistence orchestration. The form edits a draft
+//! and asks for it to be saved; a draft outlives that only when it is invalid or
+//! the file could not be written.
 use super::LumenApp;
 use lumen_settings_core::{
     self as settings, Layer, Scope, Setting, Value, catalog, parse, serialize, setting,
@@ -6,6 +8,7 @@ use lumen_settings_core::{
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
+    time::{Duration, Instant},
 };
 
 const THEME_SETTING: &str = "workbench.theme";
@@ -35,8 +38,8 @@ impl ThemeChoice {
     }
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::Dark => "Dark",
-            Self::Light => "Light",
+            Self::Dark => "Night",
+            Self::Light => "Day",
             Self::HighContrast => "High Contrast",
             Self::System => "Follow System",
         }
@@ -51,8 +54,45 @@ pub(crate) struct ConfigDraft {
     pub(crate) draft: Layer,
     pub(crate) error: Option<String>,
     pub(crate) warnings: Vec<String>,
+    /// Why each setting still in the draft was refused, by setting ID.
+    pub(crate) invalid: BTreeMap<String, String>,
+    save_at: Option<Instant>,
 }
+
+/// When a change made in the form reaches the settings file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SaveWhen {
+    /// A finished choice: a switch, a card, a reset.
+    Now,
+    /// Typing and dragging: once it pauses, so half a value is never saved.
+    AfterPause,
+}
+
+const SAVE_PAUSE: Duration = Duration::from_millis(600);
+
 impl ConfigDraft {
+    /// Changes one setting of the form, or removes it with `None`.
+    pub(crate) fn change(&mut self, id: &str, value: Option<Value>, when: SaveWhen) {
+        match value {
+            Some(value) => self.draft.insert(id.into(), value),
+            None => self.draft.remove(id),
+        };
+        self.invalid.remove(id);
+        self.save_at = Some(match when {
+            SaveWhen::Now => Instant::now(),
+            SaveWhen::AfterPause => Instant::now() + SAVE_PAUSE,
+        });
+    }
+    /// A change is waiting for typing to pause.
+    pub(crate) fn saving(&self) -> bool {
+        self.save_at.is_some()
+    }
+    pub(crate) fn discard(&mut self) {
+        self.draft = self.persisted.clone();
+        self.invalid.clear();
+        self.error = None;
+        self.save_at = None;
+    }
     pub(crate) fn pending(&self) -> usize {
         catalog()
             .filter(|setting| self.draft.get(setting.id) != self.persisted.get(setting.id))
@@ -86,10 +126,10 @@ impl SettingsState {
             || self.projects.values().any(|config| config.pending() > 0)
     }
     pub(crate) fn discard_drafts(&mut self) {
-        self.user.draft = self.user.persisted.clone();
-        self.project.draft = self.project.persisted.clone();
+        self.user.discard();
+        self.project.discard();
         for config in self.projects.values_mut() {
-            config.draft = config.persisted.clone();
+            config.discard();
         }
         self.pending_quit = false;
     }
@@ -170,6 +210,45 @@ impl SettingsState {
         }
     }
 }
+
+/// As much of `draft` as is valid on top of `saved`, and why the rest is not.
+/// Some settings are only valid together (a line height and its font size), so
+/// refused ones are tried again whenever another was accepted.
+fn valid_part(
+    saved: &Layer,
+    draft: &Layer,
+    validate: impl Fn(&Layer) -> Result<(), String>,
+) -> (Layer, BTreeMap<String, String>) {
+    if validate(draft).is_ok() {
+        return (draft.clone(), BTreeMap::new());
+    }
+    let mut layer = saved.clone();
+    let mut left: Vec<&str> = catalog()
+        .map(|setting| setting.id)
+        .filter(|id| draft.get(*id) != saved.get(*id))
+        .collect();
+    loop {
+        let mut refused = BTreeMap::new();
+        for id in &left {
+            let mut next = layer.clone();
+            match draft.get(*id) {
+                Some(value) => next.insert((*id).into(), value.clone()),
+                None => next.remove(*id),
+            };
+            match validate(&next) {
+                Ok(()) => layer = next,
+                Err(error) => {
+                    refused.insert((*id).to_owned(), error);
+                }
+            }
+        }
+        if refused.len() == left.len() {
+            return (layer, refused);
+        }
+        left.retain(|id| refused.contains_key(*id));
+    }
+}
+
 impl LumenApp {
     pub(crate) fn initialize_settings(&mut self, user_path: Option<PathBuf>) {
         self.view.settings.initialized = true;
@@ -183,6 +262,10 @@ impl LumenApp {
     pub(crate) fn sync_project_settings(&mut self) {
         if !self.view.settings.initialized || self.view.settings.root == self.editor.workspace {
             return;
+        }
+        // Still the previous project's file: finish what was being typed there.
+        if self.view.settings.project.saving() {
+            self.save_settings(Scope::Project);
         }
         let state = &mut self.view.settings;
         if let Some(previous) = state.root.take() {
@@ -250,36 +333,76 @@ impl LumenApp {
                 config.draft = layer;
                 config.error = None;
                 config.warnings = warnings;
+                config.invalid.clear();
             }
             Err(error) => config.error = Some(error), // Keep the last valid snapshot.
         }
     }
+    /// Saves the selected scope's draft now, as far as it is valid.
     pub(crate) fn apply_settings(&mut self) {
-        let state = &self.view.settings;
-        let scope = state.scope;
-        let config = state.selected();
-        let result = (|| {
-            match scope {
-                Scope::User => {
-                    settings::validate_layers(&config.draft, None)?;
-                    settings::validate_layers(
-                        &config.draft,
-                        state.root.as_ref().map(|_| &state.project.persisted),
-                    )?;
-                }
-                Scope::Project => {
-                    settings::validate_layers(&state.user.persisted, Some(&config.draft))?
-                }
+        self.save_settings(self.view.settings.scope);
+    }
+
+    /// Saves drafts whose pause is over; called every frame.
+    pub(crate) fn save_due_settings(&mut self, ctx: &eframe::egui::Context) {
+        for scope in [Scope::User, Scope::Project] {
+            let config = match scope {
+                Scope::User => &self.view.settings.user,
+                Scope::Project => &self.view.settings.project,
+            };
+            let Some(at) = config.save_at else { continue };
+            match at.checked_duration_since(Instant::now()) {
+                Some(left) if !left.is_zero() => ctx.request_repaint_after(left),
+                _ => self.save_settings(scope),
             }
-            self.write_config_layer(scope, &config.draft)
-        })();
-        let config = self.view.settings.selected_mut();
+        }
+    }
+
+    /// Saves anything still waiting for a pause, before the window closes.
+    pub(crate) fn flush_settings(&mut self) {
+        for scope in [Scope::User, Scope::Project] {
+            let waiting = match scope {
+                Scope::User => self.view.settings.user.saving(),
+                Scope::Project => self.view.settings.project.saving(),
+            };
+            if waiting {
+                self.save_settings(scope);
+            }
+        }
+    }
+
+    fn save_settings(&mut self, scope: Scope) {
+        let state = &self.view.settings;
+        let (config, other) = match scope {
+            Scope::User => (&state.user, &state.project),
+            Scope::Project => (&state.project, &state.user),
+        };
+        let validate = |layer: &Layer| match scope {
+            Scope::User => settings::validate_layers(layer, None).and_then(|()| {
+                settings::validate_layers(layer, state.root.as_ref().map(|_| &other.persisted))
+            }),
+            Scope::Project => settings::validate_layers(&other.persisted, Some(layer)),
+        };
+        let (layer, invalid) = valid_part(&config.persisted, &config.draft, validate);
+        let result = if layer == config.persisted {
+            Ok(None)
+        } else {
+            self.write_config_layer(scope, &layer).map(Some)
+        };
+        let config = match scope {
+            Scope::User => &mut self.view.settings.user,
+            Scope::Project => &mut self.view.settings.project,
+        };
+        config.save_at = None;
+        config.invalid = invalid;
         match result {
             Ok(content) => {
-                config.original = Some(content.clone());
-                config.persisted = config.draft.clone();
                 config.error = None;
-                self.view.status = format!("{} settings saved", scope.label());
+                if let Some(content) = content {
+                    config.original = Some(content);
+                    config.persisted = layer;
+                    self.view.status = format!("{} settings saved", scope.label());
+                }
             }
             Err(error) => config.error = Some(error),
         }
@@ -303,7 +426,7 @@ impl LumenApp {
             .iter()
             .any(|file| file.path.as_ref() == Some(path))
         {
-            return Err("The config file is open in the editor. Edit and save it there, or close its tab before applying settings here. Its text and history have been preserved.".into());
+            return Err("The config file is open in the editor. Edit and save it there, or close its tab before changing settings here. Its text and history have been preserved.".into());
         }
         let content = serialize(config.original.as_deref(), layer)?;
         self.settings_store.write(
@@ -380,9 +503,8 @@ impl LumenApp {
     }
     pub(crate) fn reload_settings(&mut self) {
         if self.view.settings.selected().pending() != 0 {
-            self.view.settings.selected_mut().error = Some(
-                "Cancel pending changes before reloading. Your draft has been retained.".into(),
-            );
+            self.view.settings.selected_mut().error =
+                Some("Discard the unsaved changes before reloading. They have been kept.".into());
         } else {
             self.load_settings(self.view.settings.scope);
         }
@@ -397,7 +519,7 @@ impl LumenApp {
                 if config.pending() == 0 {
                     self.load_settings(scope);
                 } else {
-                    self.view.status = "Config saved; settings form has pending edits. Cancel and Reload to load the file.".into();
+                    self.view.status = "Config saved; the settings form has unsaved changes. Discard them and reload to use the file.".into();
                 }
             }
         }
@@ -622,6 +744,140 @@ mod tests {
         app.set_color_theme(ThemeChoice::Dark);
         assert_eq!(app.view.settings.choice("workbench.theme"), "high-contrast");
         assert!(app.view.status.contains("Could not set theme"));
+    }
+
+    #[test]
+    fn a_choice_saves_at_once_and_typing_saves_after_a_pause() {
+        let (mut app, store) = fixture();
+        let ctx = eframe::egui::Context::default();
+        let user = |app: &mut LumenApp, id: &str, value, when| {
+            app.view.settings.user.change(id, Some(value), when);
+        };
+        user(
+            &mut app,
+            "editor.indent_guides",
+            Value::Bool(false),
+            SaveWhen::Now,
+        );
+        app.save_due_settings(&ctx);
+        assert_eq!(store.0.borrow().writes, 1);
+        assert!(!app.view.settings.boolean("editor.indent_guides"));
+
+        user(
+            &mut app,
+            "search.exclude",
+            Value::Text("gen".into()),
+            SaveWhen::AfterPause,
+        );
+        app.save_due_settings(&ctx);
+        user(
+            &mut app,
+            "search.exclude",
+            Value::Text("generated".into()),
+            SaveWhen::AfterPause,
+        );
+        app.save_due_settings(&ctx);
+        assert_eq!(store.0.borrow().writes, 1, "still typing");
+        app.view.settings.user.save_at = Some(Instant::now());
+        app.save_due_settings(&ctx);
+        app.save_due_settings(&ctx);
+        assert_eq!(store.0.borrow().writes, 2);
+        assert_eq!(app.view.settings.search_exclude(), "generated");
+        assert!(!app.view.settings.has_drafts());
+
+        app.view
+            .settings
+            .user
+            .change("search.exclude", None, SaveWhen::Now);
+        app.save_due_settings(&ctx);
+        assert!(
+            !app.view
+                .settings
+                .user
+                .persisted
+                .contains_key("search.exclude")
+        );
+    }
+
+    #[test]
+    fn an_invalid_value_stays_with_its_error_while_other_changes_are_saved() {
+        let (mut app, store) = fixture();
+        let ctx = eframe::egui::Context::default();
+        let config = &mut app.view.settings.user;
+        config.change("editor.font_size", Some(Value::Number(30.0)), SaveWhen::Now);
+        config.change(
+            "editor.indent_guides",
+            Some(Value::Bool(false)),
+            SaveWhen::Now,
+        );
+        app.save_due_settings(&ctx);
+        let config = &app.view.settings.user;
+        assert_eq!(config.draft["editor.font_size"], Value::Number(30.0));
+        assert_eq!(
+            config.invalid.keys().collect::<Vec<_>>(),
+            ["editor.font_size"]
+        );
+        assert!(!app.view.settings.boolean("editor.indent_guides"));
+        let path = Path::new("/user/.lumen/settings.toml");
+        assert!(!store.0.borrow().files[path].contains("font_size"));
+
+        // Not retried by itself; a taller line then makes both valid.
+        app.save_due_settings(&ctx);
+        assert_eq!(store.0.borrow().writes, 1);
+        let config = &mut app.view.settings.user;
+        config.change(
+            "editor.line_height",
+            Some(Value::Number(40.0)),
+            SaveWhen::Now,
+        );
+        app.save_due_settings(&ctx);
+        assert!(app.view.settings.user.invalid.is_empty());
+        assert_eq!(app.view.settings.number("editor.font_size", None), 30.0);
+    }
+
+    #[test]
+    fn a_file_changed_elsewhere_is_not_overwritten_and_the_change_is_kept() {
+        let (mut app, store) = fixture();
+        let ctx = eframe::egui::Context::default();
+        let path = PathBuf::from("/user/.lumen/settings.toml");
+        let theirs = "[editor]\nfont_size = 12\n".to_owned();
+        store
+            .0
+            .borrow_mut()
+            .files
+            .insert(path.clone(), theirs.clone());
+        let config = &mut app.view.settings.user;
+        config.change(
+            "editor.indent_guides",
+            Some(Value::Bool(false)),
+            SaveWhen::Now,
+        );
+        app.save_due_settings(&ctx);
+        assert_eq!(store.0.borrow().files[&path], theirs);
+        assert!(app.view.settings.user.error.is_some());
+        assert_eq!(app.view.settings.user.pending(), 1);
+        app.view.settings.user.discard();
+        app.reload_settings();
+        assert_eq!(app.view.settings.number("editor.font_size", None), 12.0);
+    }
+
+    #[test]
+    fn switching_project_or_quitting_saves_what_was_being_typed() {
+        let (mut app, store) = fixture();
+        app.editor.workspace = Some("/first".into());
+        app.sync_project_settings();
+        let typed = || Some(Value::Text("dist".into()));
+        let config = &mut app.view.settings.project;
+        config.change("search.exclude", typed(), SaveWhen::AfterPause);
+        app.editor.workspace = Some("/second".into());
+        app.sync_project_settings();
+        let first = PathBuf::from("/first/.lumen/settings.toml");
+        assert!(store.0.borrow().files[&first].contains("dist"));
+
+        let config = &mut app.view.settings.user;
+        config.change("search.exclude", typed(), SaveWhen::AfterPause);
+        app.flush_settings();
+        assert!(!app.view.settings.has_drafts());
     }
 
     #[test]

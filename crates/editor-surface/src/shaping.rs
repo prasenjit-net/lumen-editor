@@ -548,15 +548,17 @@ impl ShapedLayout {
     }
 
     pub(crate) fn rows(&self, origin: Pos2) -> Vec<Rect> {
-        let height = self.line_height();
         (0..self.starts.len())
-            .map(|line| {
-                Rect::from_min_size(
-                    origin + vec2(0.0, line as f32 * height),
-                    vec2(self.width_of(line), height),
-                )
-            })
+            .map(|line| self.row(line, origin))
             .collect()
+    }
+
+    pub(crate) fn row(&self, line: usize, origin: Pos2) -> Rect {
+        let height = self.line_height();
+        Rect::from_min_size(
+            origin + vec2(0.0, line as f32 * height),
+            vec2(self.width_of(line), height),
+        )
     }
 
     pub(crate) fn selection(&self, range: std::ops::Range<usize>, origin: Pos2) -> Vec<Rect> {
