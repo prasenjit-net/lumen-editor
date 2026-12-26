@@ -107,7 +107,19 @@ look. Preserve existing functionality unless a task explicitly changes it.
   to permanent deletion. Cut/copy/paste must reject overwrite/self-recursion.
   Explorer shortcuts must not intercept typing or clipboard actions in editors
   and inline inputs. Keep limitations documented rather than implying VS Code
-  feature parity (bulk selection, drag/drop and operation undo are not yet built).
+  feature parity (bulk selection, drag/drop and undo of create, rename and paste
+  are not yet built).
+- Report results through `LumenApp::announce(NoticeDraft)` when the user may want to
+  act on them, and `view.status` otherwise; dialogs are for losing work or a choice.
+  Undo goes through `app/undo.rs`: keep what is needed before the action, offer it
+  only when safe, check again when pressed, and change nothing on refusal. Trash
+  restore must return exactly the item that was moved (`services/trash.rs`).
+- Changes lists a file once; its checkbox is the index, never a second selection.
+  A failed Git command must not clear the commit message.
+- The bottom slot shows one view: open one through `show_*`, which calls
+  `ViewState::close_bottom_views()`. Test output is parsed in
+  `crates/task-core/src/cargo_test.rs` without I/O; extend its recorded fixtures
+  with real output, and never let it decide whether a task succeeded.
 - Editor popup commands must carry a stable document ID, not a tab index. Apply
   them before widget input and reject stale targets or blocking dialogs. Validate
   delayed popup paste before any other input consumes it. While using TextEdit,
