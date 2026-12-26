@@ -21,7 +21,7 @@ pub(crate) const SCHEMA: SectionSchema = SectionSchema {
             category: "Terminal",
             help: "Monospace font used to render terminal cells.",
             aliases: "typeface typography console shell",
-            control: Control::Choice(&["platform", "Hack"]),
+            control: Control::Choice(&["platform", "Hack", "JetBrains Mono"]),
             document: false,
         },
         Setting {
@@ -86,10 +86,10 @@ pub(crate) const SCHEMA: SectionSchema = SectionSchema {
         },
         Setting {
             id: "terminal.panel_divider",
-            default: DefaultValue::Bool(true),
+            default: DefaultValue::Bool(false),
             name: "Panel Divider",
             category: "Terminal",
-            help: "Show the subtle divider between the terminal and editor workbench.",
+            help: "Draw a line in the gap between the bottom panel and the editor.",
             aliases: "border separator panel layout",
             control: Control::Bool,
             document: false,

@@ -343,15 +343,14 @@ fn toolbar(ui: &mut egui::Ui, dialog: &mut HistoryDialog, actions: &mut Vec<Comm
                     .selected_text(format!("{} {current}", icon::GIT_BRANCH))
                     .width(combo_width)
                     .show_ui(ui, |ui| {
-                        if ui
-                            .selectable_label(dialog.filter_ref.is_none(), "HEAD")
+                        if crate::ui::widgets::selectable(ui, dialog.filter_ref.is_none(), "HEAD")
                             .clicked()
                         {
                             actions.push(Command::SetHistoryRef(None));
                         }
                         for name in &dialog.refs {
                             let chosen = dialog.filter_ref.as_deref() == Some(name.as_str());
-                            if ui.selectable_label(chosen, name).clicked() {
+                            if crate::ui::widgets::selectable(ui, chosen, name).clicked() {
                                 actions.push(Command::SetHistoryRef(Some(name.clone())));
                             }
                         }
@@ -595,25 +594,7 @@ fn commit_row(
         egui::Sense::click(),
     );
     let hovered = ui.rect_contains_pointer(rect);
-    if selected || hovered {
-        ui.painter().rect_filled(
-            rect,
-            CornerRadius::ZERO,
-            if selected {
-                colors.active
-            } else {
-                colors.hover
-            },
-        );
-    }
-    if response.has_focus() {
-        ui.painter().rect_stroke(
-            rect.shrink(1.0),
-            CornerRadius::same(2),
-            Stroke::new(1.0_f32, colors.accent),
-            egui::StrokeKind::Inside,
-        );
-    }
+    super::widgets::paint_row(ui, rect, selected, hovered, response.has_focus());
     response.widget_info(|| {
         egui::WidgetInfo::selected(
             egui::WidgetType::SelectableLabel,
@@ -816,7 +797,7 @@ fn details(
                         let style = chip_style(&colors, chip.kind);
                         let mut frame = egui::Frame::NONE
                             .stroke(Stroke::new(1.0_f32, style.stroke))
-                            .corner_radius(CornerRadius::same(3))
+                            .corner_radius(crate::ui::theme::CONTROL_RADIUS)
                             .inner_margin(Margin::symmetric(5, 1));
                         if let Some(fill) = style.fill {
                             frame = frame.fill(fill);
@@ -891,12 +872,12 @@ fn parents(
         );
         ui.horizontal_wrapped(|ui| {
             for (index, parent) in commit.parents.iter().enumerate() {
-                if ui
-                    .selectable_label(
-                        dialog.parent == index,
-                        format!("parent {} ({})", index + 1, short(parent)),
-                    )
-                    .clicked()
+                if crate::ui::widgets::selectable(
+                    ui,
+                    dialog.parent == index,
+                    format!("parent {} ({})", index + 1, short(parent)),
+                )
+                .clicked()
                 {
                     actions.push(Command::ChooseHistoryParent(index));
                 }
@@ -932,10 +913,8 @@ fn commit_file_row(ui: &mut egui::Ui, file: &GitCommitFile) -> egui::Response {
     let colors = theme::palette(ui.visuals());
     let (rect, response) =
         ui.allocate_exact_size(Vec2::new(ui.available_width(), 22.0), egui::Sense::click());
-    if ui.rect_contains_pointer(rect) {
-        ui.painter()
-            .rect_filled(rect, CornerRadius::ZERO, colors.hover);
-    }
+    let hovered = ui.rect_contains_pointer(rect);
+    super::widgets::paint_row(ui, rect, false, hovered, response.has_focus());
     let path = std::path::Path::new(&file.path);
     let name = path
         .file_name()

@@ -6,7 +6,7 @@ use super::{
     chat::{provider_color, status_text},
     chat_controls::ChatControls,
     theme,
-    widgets::{HeaderAction, PanelTab, surface, tabbed_panel_header},
+    widgets::{HeaderAction, PanelTab, pane, tabbed_panel_header},
 };
 use crate::{
     app::{
@@ -18,10 +18,12 @@ use crate::{
     icon,
     model::agent_registry::SessionRecord,
 };
-use eframe::egui::{self, Key, RichText, ScrollArea, Sense, SidePanel, Stroke};
+use eframe::egui::{self, Key, RichText, ScrollArea, Sense};
 use lumen_agent_core::{ProviderId, SessionId};
 
 const DEFAULT_WIDTH: f32 = 380.0;
+/// Narrower windows show the panel over the editor.
+const FLOATS_BELOW: f32 = 1060.0;
 const MIN_WIDTH: f32 = 240.0;
 const MAX_WIDTH: f32 = 900.0;
 /// Window width kept for the activity bar, a narrow sidebar and a usable editor.
@@ -86,7 +88,7 @@ impl Workbench<'_> {
                         let indicator = match status {
                             SessionStatus::NeedsAttention => (icon::WARNING, colors.warning),
                             SessionStatus::Failed(_) => (icon::ERROR, colors.error),
-                            SessionStatus::Working => (icon::REFRESH, colors.accent),
+                            SessionStatus::Working => (icon::REFRESH, colors.info),
                             SessionStatus::Waiting(_) => (icon::HISTORY, colors.muted),
                             SessionStatus::Idle => ("", colors.muted),
                         };
@@ -96,80 +98,82 @@ impl Workbench<'_> {
             })
             .collect();
         let width_range = panel_width_range(ctx.content_rect().width());
-        SidePanel::right("agent_panel")
-            .default_width(DEFAULT_WIDTH.min(*width_range.end()))
-            .width_range(width_range)
-            .resizable(true)
-            .frame(super::widgets::canvas(ctx))
-            .show(ctx, |ui| {
-                surface(colors.panel).show(ui, |ui| {
-                    ui.set_min_size(ui.available_size());
-                    let tabs: Vec<PanelTab> = ProviderId::ALL
-                        .iter()
-                        .zip(&activity)
-                        .map(|(known, (indicator, tooltip))| PanelTab {
-                            label: known.label(),
-                            indicator: Some(*indicator),
-                            active: *known == provider,
-                            command: Command::AgentSelectProvider(*known),
-                            tooltip,
-                        })
-                        .collect();
-                    let actions = [HeaderAction {
-                        glyph: icon::X,
-                        tooltip: "Close agent panel",
-                        command: Command::ToggleAgentPanel,
-                        enabled: true,
-                    }];
-                    if let Some(command) = tabbed_panel_header(ui, &tabs, &actions) {
-                        commands.push(command);
-                    }
-                    let current = self.view.agent_panel.current(provider);
-                    let config = current.and_then(|id| {
-                        self.view
-                            .native_agents
-                            .as_ref()
-                            .and_then(|hub| hub.live(id))
-                            .and_then(|live| live.model.config.as_ref())
-                            .map(|config| (id, config))
-                    });
-                    // The body is laid out in a detached child that is clipped to the
-                    // panel, so wide content (long lines, tool output) wraps or clips
-                    // instead of widening the panel. Only dragging the edge resizes it.
-                    let rect = ui.available_rect_before_wrap();
-                    let mut body = ui.new_child(
-                        egui::UiBuilder::new()
-                            .max_rect(rect)
-                            .layout(egui::Layout::top_down(egui::Align::Min)),
-                    );
-                    body.set_clip_rect(rect.intersect(ui.clip_rect()));
-                    let ui_body = &mut body;
-                    ChatControls {
-                        provider,
-                        mode,
-                        session: config,
-                    }
-                    .show(ui_body, &mut commands);
-                    let missing = self.view.agent_panel.missing(provider).map(str::to_owned);
-                    match mode {
-                        TabMode::Chat if missing.is_some() => super::agent_install::not_installed(
-                            ui_body,
-                            provider,
-                            missing.as_deref().unwrap_or_default(),
-                            &colors,
-                            &mut commands,
-                        ),
-                        TabMode::Chat => match current {
-                            Some(id) => self.chat_body(ui_body, id),
-                            None => start_chat(ui_body, provider, &colors, &mut commands),
-                        },
-                        TabMode::History => {
-                            self.history_list(ui_body, provider, &workspace, &mut commands)
-                        }
-                    }
-                    ui.allocate_rect(rect, Sense::hover());
+        super::side_pane::SidePane {
+            id: "agent_panel",
+            side: egui::panel::Side::Right,
+            default_width: DEFAULT_WIDTH.min(*width_range.end()),
+            width_range,
+            floats_below: FLOATS_BELOW,
+        }
+        .show(ctx, |ui| {
+            pane(ui, colors.panel, |ui| {
+                ui.set_min_size(ui.available_size());
+                let tabs: Vec<PanelTab> = ProviderId::ALL
+                    .iter()
+                    .zip(&activity)
+                    .map(|(known, (indicator, tooltip))| PanelTab {
+                        label: known.label(),
+                        indicator: Some(*indicator),
+                        active: *known == provider,
+                        command: Command::AgentSelectProvider(*known),
+                        tooltip,
+                    })
+                    .collect();
+                let actions = [HeaderAction {
+                    glyph: icon::X,
+                    tooltip: "Close agent panel",
+                    command: Command::ToggleAgentPanel,
+                    enabled: true,
+                }];
+                if let Some(command) = tabbed_panel_header(ui, &tabs, &actions) {
+                    commands.push(command);
+                }
+                let current = self.view.agent_panel.current(provider);
+                let config = current.and_then(|id| {
+                    self.view
+                        .native_agents
+                        .as_ref()
+                        .and_then(|hub| hub.live(id))
+                        .and_then(|live| live.model.config.as_ref())
+                        .map(|config| (id, config))
                 });
+                // The body is laid out in a detached child that is clipped to the
+                // panel, so wide content (long lines, tool output) wraps or clips
+                // instead of widening the panel. Only dragging the edge resizes it.
+                let rect = ui.available_rect_before_wrap();
+                let mut body = ui.new_child(
+                    egui::UiBuilder::new()
+                        .max_rect(rect)
+                        .layout(egui::Layout::top_down(egui::Align::Min)),
+                );
+                body.set_clip_rect(rect.intersect(ui.clip_rect()));
+                let ui_body = &mut body;
+                ChatControls {
+                    provider,
+                    mode,
+                    session: config,
+                }
+                .show(ui_body, &mut commands);
+                let missing = self.view.agent_panel.missing(provider).map(str::to_owned);
+                match mode {
+                    TabMode::Chat if missing.is_some() => super::agent_install::not_installed(
+                        ui_body,
+                        provider,
+                        missing.as_deref().unwrap_or_default(),
+                        &colors,
+                        &mut commands,
+                    ),
+                    TabMode::Chat => match current {
+                        Some(id) => self.chat_body(ui_body, id),
+                        None => start_chat(ui_body, provider, &colors, &mut commands),
+                    },
+                    TabMode::History => {
+                        self.history_list(ui_body, provider, &workspace, &mut commands)
+                    }
+                }
+                ui.allocate_rect(rect, Sense::hover());
             });
+        });
         for command in commands {
             self.command(command);
         }
@@ -301,26 +305,17 @@ impl Workbench<'_> {
                     });
                     let is_renaming = renaming.as_ref().is_some_and(|r| r.id == record.id);
                     if ui.is_rect_visible(rect) {
-                        let fill = if selected {
-                            colors.active
-                        } else if response.hovered() {
-                            colors.hover
-                        } else {
-                            egui::Color32::TRANSPARENT
-                        };
-                        ui.painter().rect_filled(rect, 3.0, fill);
-                        if response.has_focus() {
-                            ui.painter().rect_stroke(
-                                rect.shrink(1.0),
-                                3.0,
-                                Stroke::new(1.0_f32, colors.accent),
-                                egui::StrokeKind::Inside,
-                            );
-                        }
+                        super::widgets::paint_row(
+                            ui,
+                            rect,
+                            selected,
+                            response.hovered(),
+                            response.has_focus(),
+                        );
                         ui.painter().rect_filled(
                             egui::Rect::from_min_size(
-                                rect.min + egui::vec2(2.0, 4.0),
-                                egui::vec2(ACCENT_BAR, rect.height() - 8.0),
+                                rect.min + egui::vec2(5.0, 6.0),
+                                egui::vec2(ACCENT_BAR, rect.height() - 12.0),
                             ),
                             1.5,
                             accent,
@@ -328,7 +323,7 @@ impl Workbench<'_> {
                         let status_color = match &status {
                             SessionStatus::Failed(_) => colors.error,
                             SessionStatus::NeedsAttention => colors.warning,
-                            SessionStatus::Working => colors.accent,
+                            SessionStatus::Working => colors.info,
                             _ => colors.muted,
                         };
                         let left = rect.left() + 12.0;
@@ -533,7 +528,7 @@ fn start_chat(
                 .color(colors.on_accent),
         )
         .fill(colors.accent)
-        .corner_radius(3);
+        .corner_radius(crate::ui::theme::CONTROL_RADIUS);
         if ui
             .add(button)
             .on_hover_text(format!("New {} chat in this folder", provider.label()))

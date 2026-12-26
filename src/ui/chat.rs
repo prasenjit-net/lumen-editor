@@ -504,7 +504,7 @@ fn conversation_navigation(
             }))
             .fill(if accent { colors.accent } else { colors.panel })
             .stroke(egui::Stroke::new(1.0_f32, colors.border))
-            .corner_radius(3);
+            .corner_radius(crate::ui::theme::CONTROL_RADIUS);
         ui.add_enabled(enabled, button).on_hover_text(tip).clicked()
     };
     if !state.at_end {
@@ -656,7 +656,7 @@ fn empty_state(
                 )
                 .fill(colors.input)
                 .stroke(egui::Stroke::new(1.0_f32, colors.border))
-                .corner_radius(3);
+                .corner_radius(crate::ui::theme::CONTROL_RADIUS);
                 let response = ui
                     .add_enabled(blocked.is_none(), button)
                     .on_hover_text(format!("Fill the message box: {}", suggestion.prompt()))
@@ -810,7 +810,7 @@ fn patch_files(ui: &mut egui::Ui, item_id: &str, files: &[PatchFile], colors: &t
             let (mark, text_color, background) = match line.kind {
                 PatchLineKind::Added => ("+ ", colors.success, colors.success.gamma_multiply(0.15)),
                 PatchLineKind::Removed => ("- ", colors.error, colors.error.gamma_multiply(0.15)),
-                PatchLineKind::Hunk => ("", colors.accent, Color32::TRANSPARENT),
+                PatchLineKind::Hunk => ("", colors.info, Color32::TRANSPARENT),
                 PatchLineKind::Context => ("  ", colors.muted, Color32::TRANSPARENT),
             };
             job.append(
@@ -897,7 +897,7 @@ fn plan_card(
     use lumen_agent_core::model::PlanStatus;
     Frame::default()
         .fill(colors.panel)
-        .corner_radius(3)
+        .corner_radius(crate::ui::theme::CONTROL_RADIUS)
         .inner_margin(Margin::symmetric(10, 6))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -910,7 +910,7 @@ fn plan_card(
             for entry in entries {
                 let (mark, color) = match entry.status {
                     PlanStatus::Done => (icon::CHECK, colors.success),
-                    PlanStatus::InProgress => ("▸", colors.accent),
+                    PlanStatus::InProgress => ("▸", colors.info),
                     PlanStatus::Pending => ("○", colors.muted),
                 };
                 ui.horizontal_top(|ui| {
@@ -946,7 +946,7 @@ fn notice_card(ui: &mut egui::Ui, text: &str, color: Color32) {
     Frame::default()
         .fill(color.gamma_multiply(0.12))
         .stroke(egui::Stroke::new(1.0_f32, color.gamma_multiply(0.6)))
-        .corner_radius(3)
+        .corner_radius(crate::ui::theme::CONTROL_RADIUS)
         .inner_margin(Margin::symmetric(10, 6))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -966,7 +966,7 @@ fn approval_card(
     // A warning edge marks the request; the rest of the card stays a quiet panel.
     let card = Frame::default()
         .fill(colors.panel)
-        .corner_radius(3)
+        .corner_radius(crate::ui::theme::CONTROL_RADIUS)
         .inner_margin(Margin {
             left: 14,
             right: 12,
@@ -999,7 +999,7 @@ fn approval_card(
             if let Some(command) = &request.command {
                 Frame::default()
                     .fill(colors.bg)
-                    .corner_radius(3)
+                    .corner_radius(crate::ui::theme::CONTROL_RADIUS)
                     .inner_margin(Margin::symmetric(8, 5))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
@@ -1198,7 +1198,7 @@ fn queue_list(
         let mut finished = false;
         Frame::default()
             .fill(colors.panel)
-            .corner_radius(3)
+            .corner_radius(crate::ui::theme::CONTROL_RADIUS)
             .inner_margin(Margin::symmetric(8, 3))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -1361,6 +1361,9 @@ fn composer(
         ui.memory_mut(|m| m.request_focus(editor_id));
     }
     let focused = ui.ctx().memory(|m| m.has_focus(editor_id));
+    if focused {
+        theme::skip_input_focus(ui.ctx(), editor_id);
+    }
     let composing = ui.ctx().input(|i| {
         i.events
             .iter()
@@ -1374,12 +1377,12 @@ fn composer(
         .stroke(egui::Stroke::new(
             1.0_f32,
             if focused {
-                colors.accent
+                colors.lamp_line
             } else {
                 colors.border
             },
         ))
-        .corner_radius(3)
+        .corner_radius(crate::ui::theme::CONTROL_RADIUS)
         .inner_margin(Margin::symmetric(10, 8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -1420,7 +1423,7 @@ fn composer(
                     } else {
                         colors.panel
                     })
-                    .corner_radius(3);
+                    .corner_radius(crate::ui::theme::CONTROL_RADIUS);
                     if ui
                         .add_enabled(can_send, send)
                         .on_hover_text(if busy {
@@ -1446,7 +1449,7 @@ fn composer(
                                         .color(colors.error),
                                 )
                                 .stroke(egui::Stroke::new(1.0_f32, colors.error.gamma_multiply(0.6)))
-                                .corner_radius(3),
+                                .corner_radius(crate::ui::theme::CONTROL_RADIUS),
                             )
                             .on_hover_text("Stop the current turn (queued messages are kept)")
                             .clicked()
@@ -1502,7 +1505,7 @@ fn attachment_chips(
         for attachment in attachments {
             Frame::default()
                 .fill(colors.panel)
-                .corner_radius(3)
+                .corner_radius(crate::ui::theme::CONTROL_RADIUS)
                 .inner_margin(Margin::symmetric(6, 2))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {

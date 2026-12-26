@@ -35,7 +35,7 @@ pub(super) fn question_card(
     let mut reply = keys(ui, base, questions, form, &holders);
     let question = questions.get(form.step())?;
     let mut keyboard = KeyboardScope::default();
-    docked::card(ui, colors.accent, colors, |ui| {
+    docked::card(ui, colors.lamp_line, colors, |ui| {
         ui.add_enabled_ui(!form.is_sent(), |ui| {
             if header(ui, question, form, questions.len(), colors) {
                 reply = reply.take().or_else(|| form.skip());
@@ -101,11 +101,7 @@ fn header(
                 );
             }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                ui.label(
-                    RichText::new(icon::QUESTION)
-                        .size(12.0)
-                        .color(colors.accent),
-                );
+                ui.label(RichText::new(icon::QUESTION).size(12.0).color(colors.info));
                 let title = if question.header.trim().is_empty() {
                     "Question"
                 } else {
@@ -113,13 +109,8 @@ fn header(
                 };
                 let font = egui::FontId::proportional(11.5);
                 let fitted = widgets::ellipsize(ui, title, &font, ui.available_width());
-                ui.label(
-                    RichText::new(fitted)
-                        .font(font)
-                        .strong()
-                        .color(colors.accent),
-                )
-                .on_hover_text(title);
+                ui.label(RichText::new(fitted).font(font).strong().color(colors.info))
+                    .on_hover_text(title);
             });
         });
     });
@@ -270,7 +261,7 @@ fn option_row(
         shapes.push(egui::Shape::rect_stroke(
             rect,
             3.0,
-            Stroke::new(1.0_f32, colors.accent),
+            Stroke::new(1.0_f32, colors.lamp_line),
             egui::StrokeKind::Inside,
         ));
     }

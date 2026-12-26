@@ -4,7 +4,7 @@
 //! number of frames to let the layout settle, default 20) and launch Lumen on a
 //! disposable folder, e.g. `LUMEN_CAPTURE=/tmp/a.png lumen-editor /tmp/fixture`.
 //! `LUMEN_CAPTURE_COMMANDS=settings,theme_light,palette` runs those commands first,
-//! one per frame (menu ids plus `problems`, `agents`, `bottom`, `chat`; `text:abc` types
+//! one per frame, and `LUMEN_CAPTURE_SIZE=1060x700` sets the window size (menu ids plus `problems`, `agents`, `changes`, `tasks`, `bottom`, `chat`; `text:abc` types
 //! `abc` into whatever has focus, e.g. the palette's search box; `chat:<n>` opens saved
 //! session `n` and `send:<n>` sends its draft). The window is
 //! captured once, written as a PNG, and the app exits. Never point it
@@ -17,6 +17,22 @@ use std::{
 };
 
 const DEFAULT_FRAMES: u32 = 20;
+
+/// Window size asked for a capture (`LUMEN_CAPTURE_SIZE=480x700`). It may be
+/// smaller than a window can be dragged, to check how the layout gives way.
+pub(crate) fn window_size() -> Option<[f32; 2]> {
+    std::env::var_os("LUMEN_CAPTURE")?;
+    parse_size(&std::env::var("LUMEN_CAPTURE_SIZE").ok()?)
+}
+
+fn parse_size(text: &str) -> Option<[f32; 2]> {
+    let (width, height) = text.split_once('x')?;
+    let size = [width.parse().ok()?, height.parse().ok()?];
+    size.iter()
+        .all(|side: &f32| (100.0..=8000.0).contains(side))
+        .then_some(size)
+}
+
 /// One scripted step before the screenshot.
 pub(crate) enum Step {
     Command(Command),
@@ -131,6 +147,12 @@ fn command_named(name: &str) -> Option<Step> {
     match name {
         "problems" => Some(Command::ToggleProblems),
         "agents" => Some(Command::ToggleAgentPanel),
+        "changes" => Some(Command::ActivateActivity(
+            crate::app::view_state::Activity::SourceControl,
+        )),
+        "tasks" => Some(Command::ActivateActivity(
+            crate::app::view_state::Activity::RunDebug,
+        )),
         "bottom" => Some(Command::ToggleBottomPanel),
         "chat" => Some(Command::NativeNewSession(
             lumen_agent_core::ProviderId::Codex,
@@ -174,6 +196,14 @@ mod tests {
         let read = image::open(&path).unwrap().to_rgba8();
         assert_eq!((read.width(), read.height()), (3, 2));
         assert_eq!(read.get_pixel(1, 1).0, [10, 20, 30, 255]);
+    }
+
+    #[test]
+    fn window_sizes_are_width_by_height_and_sane() {
+        assert_eq!(parse_size("480x700"), Some([480.0, 700.0]));
+        for bad in ["480", "x700", "0x0", "nanx700", "90000x700"] {
+            assert_eq!(parse_size(bad), None, "{bad}");
+        }
     }
 
     #[test]

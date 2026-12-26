@@ -60,7 +60,7 @@ pub(super) fn not_installed(
                 .color(colors.on_accent),
         )
         .fill(colors.accent)
-        .corner_radius(3);
+        .corner_radius(crate::ui::theme::CONTROL_RADIUS);
         if ui.add(open).on_hover_text(install_url(provider)).clicked() {
             commands.push(Command::AgentOpenInstallPage(provider));
         }

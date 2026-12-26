@@ -31,7 +31,7 @@ impl Workbench<'_> {
                         .id(egui::Id::new("workspace_search_query"))
                         .hint_text("Search")
                         .desired_width(
-                            (ui.available_width() - if can_clear { 76.0 } else { 50.0 }).max(80.0),
+                            (ui.available_width() - if can_clear { 88.0 } else { 58.0 }).max(80.0),
                         ),
                 );
                 if state.focus_query {

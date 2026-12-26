@@ -63,12 +63,51 @@ pub struct EditorSurface {
     geometry_cache: RefCell<Vec<CachedGeometry>>,
 }
 
+/// The typeface of code: the platform's monospace font or a bundled one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum EditorFont {
+    #[default]
+    Platform,
+    Hack,
+    JetBrainsMono,
+}
+
+impl EditorFont {
+    /// The font a settings value names; anything unknown is the platform font.
+    pub fn named(name: &str) -> Self {
+        match name {
+            "Hack" => Self::Hack,
+            "JetBrains Mono" => Self::JetBrainsMono,
+            _ => Self::Platform,
+        }
+    }
+
+    /// The egui font; the application registers the bundled families.
+    pub fn font_id(self, size: f32) -> FontId {
+        match self {
+            Self::Platform => FontId::monospace(size),
+            Self::Hack => FontId::new(size, egui::FontFamily::Name("lumen-hack".into())),
+            Self::JetBrainsMono => {
+                FontId::new(size, egui::FontFamily::Name("JetBrains Mono".into()))
+            }
+        }
+    }
+
+    pub(crate) fn shaping_family(self) -> cosmic_text::Family<'static> {
+        match self {
+            Self::Platform => cosmic_text::Family::Monospace,
+            Self::Hack => cosmic_text::Family::Name("Hack"),
+            Self::JetBrainsMono => cosmic_text::Family::Name("JetBrains Mono"),
+        }
+    }
+}
+
 /// Display-only configuration; never changes text, selections or history.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Typography {
     pub font_size: f32,
     pub line_height: f32,
-    pub bundled_font: bool,
+    pub font: EditorFont,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -92,17 +131,13 @@ impl Default for Typography {
         Self {
             font_size: 14.0,
             line_height: 18.0,
-            bundled_font: false,
+            font: EditorFont::Platform,
         }
     }
 }
 impl Typography {
     pub fn font_id(self) -> FontId {
-        if self.bundled_font {
-            FontId::new(self.font_size, egui::FontFamily::Name("lumen-hack".into()))
-        } else {
-            FontId::monospace(self.font_size)
-        }
+        self.font.font_id(self.font_size)
     }
 }
 
@@ -496,6 +531,13 @@ impl EditorSurface {
         self.widget = Some(id);
         let viewport_origin = ui.cursor().min;
         ui.spacing_mut().scroll.floating = false;
+        // The bars are painted in the widgets' text color, which is too loud for
+        // something this large and always visible.
+        let bar = ui.visuals().weak_text_color();
+        let widgets = &mut ui.visuals_mut().widgets;
+        widgets.inactive.fg_stroke.color = bar.gamma_multiply(0.35);
+        widgets.hovered.fg_stroke.color = bar.gamma_multiply(0.6);
+        widgets.active.fg_stroke.color = bar.gamma_multiply(0.8);
         let mut area = ScrollArea::both()
             .id_salt(id.with("scroll"))
             .animated(false)

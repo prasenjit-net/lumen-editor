@@ -52,9 +52,10 @@ impl Workbench<'_> {
             .default_height(DEFAULT_HEIGHT)
             .height_range(120.0..=520.0)
             .resizable(true)
+            .show_separator_line(self.view.settings.boolean("terminal.panel_divider"))
             .frame(super::widgets::canvas(ctx))
             .show(ctx, |ui| {
-                super::widgets::surface(colors.panel).show(ui, |ui| {
+                super::widgets::pane(ui, colors.panel, |ui| {
                     ui.set_min_size(ui.available_size());
                     ui.set_min_height(ui.available_height());
                     let has_task_problems = rows

@@ -52,7 +52,7 @@ impl Workbench<'_> {
                     Frame::new()
                         .fill(colors.panel)
                         .inner_margin(Margin::same(4))
-                        .corner_radius(3)
+                        .corner_radius(crate::ui::theme::CONTROL_RADIUS)
                         .show(ui, |ui| {
                             ui.set_width((width - 8.0).max(0.0));
                             ui.add_enabled_ui(!blocked, |ui| {
@@ -98,17 +98,23 @@ impl Workbench<'_> {
                                         // Options and navigation get a deliberate second row.
                                         ui.end_row();
                                     }
-                                    let changed = ui
-                                        .selectable_label(state.options.match_case, "Aa")
-                                        .on_hover_text("Match Case")
-                                        .clicked();
+                                    let changed = crate::ui::widgets::selectable(
+                                        ui,
+                                        state.options.match_case,
+                                        "Aa",
+                                    )
+                                    .on_hover_text("Match Case")
+                                    .clicked();
                                     if changed {
                                         state.options.match_case = !state.options.match_case;
                                     }
-                                    if ui
-                                        .selectable_label(state.options.whole_word, "ab")
-                                        .on_hover_text("Match Whole Word")
-                                        .clicked()
+                                    if crate::ui::widgets::selectable(
+                                        ui,
+                                        state.options.whole_word,
+                                        "ab",
+                                    )
+                                    .on_hover_text("Match Whole Word")
+                                    .clicked()
                                     {
                                         state.options.whole_word = !state.options.whole_word;
                                     }

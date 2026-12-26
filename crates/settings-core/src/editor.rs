@@ -145,9 +145,9 @@ pub(crate) const SCHEMA: SectionSchema = SectionSchema {
             default: DefaultValue::Choice("platform"),
             name: "Font Family",
             category: "Editor",
-            help: "Platform monospace font or bundled Hack. Embedded fallbacks remain available.",
+            help: "Platform monospace font, or bundled Hack or JetBrains Mono. Embedded fallbacks remain available.",
             aliases: "typeface text font",
-            control: Control::Choice(&["platform", "Hack"]),
+            control: Control::Choice(&["platform", "Hack", "JetBrains Mono"]),
             document: true,
         },
         Setting {

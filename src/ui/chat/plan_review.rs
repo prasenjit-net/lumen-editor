@@ -39,7 +39,7 @@ pub(super) fn plan_card(
         .data(|data| data.get_temp::<bool>(sent_key))
         .unwrap_or(false);
     let mut chosen = None;
-    docked::card(ui, colors.accent, colors, |ui| {
+    docked::card(ui, colors.lamp_line, colors, |ui| {
         if header(ui, session, plan, collapsed, colors, commands) {
             collapsed = !collapsed;
         }
@@ -127,23 +127,14 @@ fn header(
                 }
             }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                ui.label(
-                    RichText::new(icon::CHECKLIST)
-                        .size(12.0)
-                        .color(colors.accent),
-                );
+                ui.label(RichText::new(icon::CHECKLIST).size(12.0).color(colors.info));
                 let title = plan
                     .title()
                     .unwrap_or_else(|| "Plan ready for review".to_string());
                 let font = egui::FontId::proportional(11.5);
                 let fitted = widgets::ellipsize(ui, &title, &font, ui.available_width());
-                ui.label(
-                    RichText::new(fitted)
-                        .font(font)
-                        .strong()
-                        .color(colors.accent),
-                )
-                .on_hover_text(title);
+                ui.label(RichText::new(fitted).font(font).strong().color(colors.info))
+                    .on_hover_text(title);
             });
         });
     });

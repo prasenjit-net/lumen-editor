@@ -3,8 +3,7 @@ use super::{
     git_history_tab::relative_time,
     source_control_menu::repository_menu,
     source_control_rows::{
-        CHANGE_ROW_HEIGHT, ChangeRow, ListRow, RepoKind, RepoRow, change_row, list_row, repo_row,
-        repository_kind,
+        ChangeRow, ListRow, RepoKind, RepoRow, change_row, list_row, repo_row, repository_kind,
     },
     widgets::{self, RowAction, disclosure_row, explorer_row, overflow_menu},
 };
@@ -486,6 +485,9 @@ impl Workbench<'_> {
                             .on_hover_text("Switch branch");
                         if chip.clicked() {
                             chip_clicked = true;
+                            ui.data_mut(|data| {
+                                data.insert_temp(egui::Id::new("branch_from_top"), false)
+                            });
                             commands.push(Command::OpenBranchPicker);
                         }
                     }
@@ -792,9 +794,11 @@ impl Workbench<'_> {
             }
             // Only rows in view are drawn; the rest keep their height.
             let top = ui.cursor().top();
-            if top + CHANGE_ROW_HEIGHT < ui.clip_rect().top() || top > ui.clip_rect().bottom() {
+            if top + crate::ui::theme::row_height(ui.ctx()) < ui.clip_rect().top()
+                || top > ui.clip_rect().bottom()
+            {
                 ui.allocate_exact_size(
-                    egui::vec2(ui.available_width(), CHANGE_ROW_HEIGHT),
+                    egui::vec2(ui.available_width(), crate::ui::theme::row_height(ui.ctx())),
                     egui::Sense::hover(),
                 );
                 continue;
@@ -1241,7 +1245,8 @@ impl Workbench<'_> {
                                 ("Mixed", ResetMode::Mixed),
                                 ("Hard", ResetMode::Hard),
                             ] {
-                                if ui.selectable_label(*mode == value, label).clicked()
+                                if crate::ui::widgets::selectable(ui, *mode == value, label)
+                                    .clicked()
                                     && *mode != value
                                 {
                                     actions.push(Command::SetHistoryOption(
@@ -1265,12 +1270,12 @@ impl Workbench<'_> {
                         ui.horizontal(|ui| {
                             ui.label(RichText::new("Merge commit: use parent").color(colors.muted));
                             for index in 0..dialog.parent_count {
-                                if ui
-                                    .selectable_label(
-                                        *parent == Some(index),
-                                        format!("{}", index + 1),
-                                    )
-                                    .clicked()
+                                if crate::ui::widgets::selectable(
+                                    ui,
+                                    *parent == Some(index),
+                                    format!("{}", index + 1),
+                                )
+                                .clicked()
                                 {
                                     actions.push(Command::SetHistoryOption(HistoryOption::Parent(
                                         index,
@@ -1458,12 +1463,12 @@ impl Workbench<'_> {
                         );
                     }
                     for remote in &dialog.remotes {
-                        if ui
-                            .selectable_label(
-                                dialog.remote.as_deref() == Some(remote.as_str()),
-                                remote,
-                            )
-                            .clicked()
+                        if crate::ui::widgets::selectable(
+                            ui,
+                            dialog.remote.as_deref() == Some(remote.as_str()),
+                            remote,
+                        )
+                        .clicked()
                         {
                             actions.push(Command::ChooseTagRemote(remote.clone()));
                         }
@@ -1652,8 +1657,17 @@ impl Workbench<'_> {
         const WIDTH: f32 = 280.0;
         // The switcher hangs from the branch name. When that is not drawn this
         // frame (sidebar hidden, another activity), it has no anchor: close it.
-        let drawn: Option<(egui::Rect, u64)> =
-            ctx.data(|data| data.get_temp(egui::Id::new("branch_chip_rect")));
+        // It opens from the top bar too; it stays with the chip that was clicked.
+        let from_top = ctx
+            .data(|data| data.get_temp(egui::Id::new("branch_from_top")))
+            .unwrap_or(false);
+        let drawn: Option<(egui::Rect, u64)> = ctx.data(|data| {
+            data.get_temp(egui::Id::new(if from_top {
+                "branch_top_rect"
+            } else {
+                "branch_chip_rect"
+            }))
+        });
         let Some(anchor) = drawn
             .filter(|(_, frame)| *frame == ctx.cumulative_frame_nr())
             .map(|(rect, _)| rect)
@@ -2240,11 +2254,9 @@ impl Workbench<'_> {
         });
         let font_size = self.view.settings.number("editor.font_size", Some(&path));
         let line_height = self.view.settings.number("editor.line_height", Some(&path));
-        let font = if self.view.settings.font_family(Some(&path)) == "Hack" {
-            FontId::new(font_size, egui::FontFamily::Name("lumen-hack".into()))
-        } else {
-            FontId::monospace(font_size)
-        };
+        let font =
+            lumen_editor_surface::EditorFont::named(&self.view.settings.font_family(Some(&path)))
+                .font_id(font_size);
         match &comparison {
             Ok(comparison) => {
                 if side == DiffSide::Working && !comparison.hunks.is_empty() {
@@ -3502,7 +3514,18 @@ mod tests {
                 |ctx| app.render_component(ctx, |workbench| workbench.sidebar(ctx)),
             );
             let menu = text_x(&output, crate::icon::ELLIPSIS).expect("header menu button");
-            let title = text_x(&output, "SOURCE CONTROL").expect("header title");
+            // The switcher above names the view too; the header is drawn after it.
+            let title = output
+                .shapes
+                .iter()
+                .rev()
+                .find_map(|shape| match &shape.shape {
+                    egui::Shape::Text(text) if text.galley.job.text == "Changes" => {
+                        Some(text.pos.x)
+                    }
+                    _ => None,
+                })
+                .expect("header title");
             assert!(
                 menu > requested - 40.0 && menu < requested,
                 "{requested}: menu at {menu}"

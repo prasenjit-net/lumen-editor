@@ -10,7 +10,7 @@ use crate::{
     icon,
     model::DocumentId,
 };
-use eframe::egui::{self, CornerRadius, Frame, Margin, RichText, ScrollArea, Stroke};
+use eframe::egui::{self, CornerRadius, Frame, Margin, RichText, ScrollArea};
 use std::path::Path;
 
 const HEIGHT: f32 = 34.0;
@@ -260,9 +260,14 @@ impl Workbench<'_> {
         let mut close_history = false;
         let mut open_diff = false;
         let mut close_diff = false;
-        let strip =
-            ui.horizontal_top(|ui| {
+        let strip = ui.allocate_ui_with_layout(
+            egui::vec2(ui.available_width(), HEIGHT),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
+                // Tabs are denser than ordinary buttons; the strip's height is fixed.
+                ui.spacing_mut().button_padding = egui::vec2(6.0, 2.0);
+                ui.spacing_mut().interact_size.y = 22.0;
                 ui.allocate_ui_with_layout(
                     egui::vec2(sizing.viewport, HEIGHT),
                     egui::Layout::top_down(egui::Align::Min),
@@ -501,16 +506,16 @@ impl Workbench<'_> {
                                     titles[tab_index],
                                     if file.dirty { " ●" } else { "" }
                                 );
-                                if ui
-                                    .selectable_label(
-                                        active == Some(TabTarget::Document(file.id)),
-                                        title,
-                                    )
-                                    .on_hover_text(file.path.as_ref().map_or_else(
-                                        || file.name.clone(),
-                                        |path| path.display().to_string(),
-                                    ))
-                                    .clicked()
+                                if crate::ui::widgets::selectable(
+                                    ui,
+                                    active == Some(TabTarget::Document(file.id)),
+                                    title,
+                                )
+                                .on_hover_text(file.path.as_ref().map_or_else(
+                                    || file.name.clone(),
+                                    |path| path.display().to_string(),
+                                ))
+                                .clicked()
                                 {
                                     select = Some(file_index);
                                     ui.close();
@@ -522,37 +527,41 @@ impl Workbench<'_> {
                                 .diff
                                 .as_ref()
                                 .filter(|_| !hide_virtual)
-                                && ui
-                                    .selectable_label(
-                                        active == Some(TabTarget::Diff),
-                                        format!("{} (Diff)", diff.path.display()),
-                                    )
-                                    .clicked()
+                                && crate::ui::widgets::selectable(
+                                    ui,
+                                    active == Some(TabTarget::Diff),
+                                    format!("{} (Diff)", diff.path.display()),
+                                )
+                                .clicked()
                             {
                                 open_diff = true;
                                 ui.close();
                             }
                             if settings_tab
-                                && ui.selectable_label(settings_open, "Settings").clicked()
+                                && crate::ui::widgets::selectable(ui, settings_open, "Settings")
+                                    .clicked()
                             {
                                 open_settings = true;
                                 ui.close();
                             }
                             if let Some(title) = history_title.as_ref().filter(|_| history_tab)
-                                && ui
-                                    .selectable_label(active == Some(TabTarget::History), title)
-                                    .clicked()
+                                && crate::ui::widgets::selectable(
+                                    ui,
+                                    active == Some(TabTarget::History),
+                                    title,
+                                )
+                                .clicked()
                             {
                                 open_history = true;
                                 ui.close();
                             }
                             for (id, title) in &task_tabs {
-                                if ui
-                                    .selectable_label(
-                                        active == Some(TabTarget::TaskEditor(*id)),
-                                        title,
-                                    )
-                                    .clicked()
+                                if crate::ui::widgets::selectable(
+                                    ui,
+                                    active == Some(TabTarget::TaskEditor(*id)),
+                                    title,
+                                )
+                                .clicked()
                                 {
                                     open_task = Some(*id);
                                     ui.close();
@@ -573,7 +582,8 @@ impl Workbench<'_> {
                 {
                     self.command(Command::NewUntitled);
                 }
-            });
+            },
+        );
         if let Some(index) = select {
             // Choosing the current editor from the dropdown must reveal it too,
             // even if the user has manually scrolled its header out of view.
@@ -729,7 +739,7 @@ fn drive_tab_drag(
         ui.painter().vline(
             x,
             viewport.y_range(),
-            egui::Stroke::new(2.0_f32, colors.accent),
+            egui::Stroke::new(2.0_f32, colors.lamp_line),
         );
     }
     if !cancelled {
@@ -984,7 +994,7 @@ fn tab(
     let mut fills = vec![egui::Shape::rect_filled(
         frame.response.rect,
         corners,
-        if selected { colors.bg } else { colors.tab },
+        if selected { colors.bg } else { colors.panel },
     )];
     if !selected && frame.response.contains_pointer() {
         fills.push(egui::Shape::rect_filled(
@@ -995,11 +1005,8 @@ fn tab(
     }
     ui.painter().set(background, egui::Shape::Vec(fills));
     if selected {
-        ui.painter().hline(
-            frame.response.rect.x_range(),
-            frame.response.rect.top(),
-            Stroke::new(1.0_f32, colors.accent),
-        );
+        let rect = frame.response.rect;
+        widgets::lamp_underline(ui, rect.center().x, rect.bottom() - 1.0);
     }
     // Middle-click anywhere on the tab closes it, as in other editors.
     let middle_click = ui.input(|input| input.pointer.button_clicked(egui::PointerButton::Middle))

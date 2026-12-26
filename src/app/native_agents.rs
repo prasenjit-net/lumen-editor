@@ -576,6 +576,8 @@ mod tests {
     }
 
     fn frame(app: &mut LumenApp, ctx: &egui::Context, width: f32) -> egui::FullOutput {
+        // A floating panel is measured, unseen, in the first frame it opens.
+        frame_with_events(app, ctx, width, vec![]);
         frame_with_events(app, ctx, width, vec![])
     }
 
@@ -941,8 +943,21 @@ mod tests {
         settle(&mut app, &ctx);
         let mut right_gaps = Vec::new();
         for width in [700.0_f32, 1000.0, 1600.0] {
-            frame(&mut app, &ctx, width);
-            let output = frame(&mut app, &ctx, width);
+            // Only the panel: narrow windows draw it over the editor's own buttons.
+            let mut draw = || {
+                ctx.run(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(width, 700.0),
+                        )),
+                        ..Default::default()
+                    },
+                    |ctx| app.render_component(ctx, |w| w.agent_panel(ctx)),
+                )
+            };
+            draw();
+            let output = draw();
             let rect_of = |needle: &str| {
                 output
                     .shapes
@@ -959,7 +974,7 @@ mod tests {
             let close = rect_of(crate::icon::X);
             let history = rect_of(crate::icon::HISTORY);
             let new_chat = rect_of(crate::icon::PLUS);
-            assert!(tab.left() > width - 340.0, "tabs stay in the panel");
+            assert!(tab.left() > width - 380.0, "tabs stay in the panel");
             assert!(tab.right() < close.left(), "tabs left of the close action");
             assert!(history.right() < new_chat.left(), "stable button order");
             assert!(new_chat.right() <= width && close.right() <= width);

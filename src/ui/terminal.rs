@@ -26,11 +26,10 @@ impl Workbench<'_> {
     pub(super) fn terminal_style(&self, ctx: &egui::Context) -> TerminalStyle {
         let font_size = self.view.settings.number("terminal.font_size", None);
         let line_height = self.view.settings.number("terminal.line_height", None);
-        let font = if self.view.settings.choice("terminal.font_family") == "Hack" {
-            FontId::new(font_size, egui::FontFamily::Name("lumen-hack".into()))
-        } else {
-            FontId::monospace(font_size)
-        };
+        let font = lumen_editor_surface::EditorFont::named(
+            &self.view.settings.choice("terminal.font_family"),
+        )
+        .font_id(font_size);
         let cursor_style = self.view.settings.choice("terminal.cursor_style");
         let configured_scheme = self.view.settings.choice("terminal.color_scheme");
         let terminal_theme = match configured_scheme.as_str() {
@@ -81,7 +80,7 @@ impl Workbench<'_> {
             .show_separator_line(panel_divider)
             .frame(super::widgets::canvas(ctx))
             .show(ctx, |ui| {
-                super::widgets::surface(colors.panel).show(ui, |ui| {
+                super::widgets::pane(ui, colors.panel, |ui| {
                     ui.set_min_size(ui.available_size());
                     // A resizable TopBottomPanel stores the size of its rendered
                     // response. Claim the allocated height up-front so scrollback
@@ -138,7 +137,7 @@ impl Workbench<'_> {
                             *ui.visuals_mut() = theme::visuals(terminal_theme);
                             let frame = egui::Frame::default()
                                 .fill(colors.bg)
-                                .corner_radius(egui::CornerRadius::same(3))
+                                .corner_radius(crate::ui::theme::CONTROL_RADIUS)
                                 .inner_margin(egui::Margin::symmetric(7, 5))
                                 .show(ui, |ui| {
                                     ScrollArea::vertical()
@@ -491,7 +490,8 @@ mod layout_tests {
         let drawn = rows(&output, "");
         let terminal_rows: Vec<_> = drawn
             .iter()
-            .filter(|(_, _, text)| !text.is_empty() || true)
+            // The panel's header sits above the first terminal row.
+            .skip_while(|(_, _, text)| !text.contains("alpha"))
             .collect();
         // Pitch between consecutive terminal rows equals the configured height.
         let pitches: Vec<f32> = terminal_rows
@@ -572,7 +572,7 @@ mod layout_tests {
             .shapes
             .iter()
             .find_map(|shape| match &shape.shape {
-                egui::Shape::Text(text) if text.galley.job.text == "OUTPUT" => {
+                egui::Shape::Text(text) if text.galley.job.text == "Output" => {
                     Some(egui::Rect::from_min_size(text.pos, text.galley.size()).center())
                 }
                 _ => None,

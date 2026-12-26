@@ -193,8 +193,7 @@ impl Workbench<'_> {
                         .width(80.0)
                         .show_ui(ui, |ui| {
                             for delimiter in csv::DELIMITERS {
-                                if ui
-                                    .selectable_label(current == delimiter, delimiter_name(delimiter))
+                                if crate::ui::widgets::selectable(ui, current == delimiter, delimiter_name(delimiter))
                                     .clicked()
                                 {
                                     view.set_delimiter(delimiter);
@@ -407,7 +406,7 @@ impl Workbench<'_> {
                             row >= low.0 && row <= high.0 && column >= low.1 && column <= high.1;
                         let value = table.value(text, row, column);
                         if selected {
-                            painter.rect_filled(rect, 0, colors.accent.gamma_multiply(0.28));
+                            painter.rect_filled(rect, 0, colors.selection);
                         } else if value.is_none() {
                             painter.rect_filled(rect, 0, colors.panel);
                         }
@@ -437,7 +436,7 @@ impl Workbench<'_> {
                     painter.rect_stroke(
                         active,
                         0,
-                        egui::Stroke::new(1.5_f32, colors.accent),
+                        egui::Stroke::new(1.5_f32, colors.lamp_line),
                         egui::StrokeKind::Inside,
                     );
                 }
@@ -484,7 +483,7 @@ impl Workbench<'_> {
                     painter.rect_stroke(
                         rect,
                         0,
-                        egui::Stroke::new(1.5_f32, colors.accent),
+                        egui::Stroke::new(1.5_f32, colors.lamp_line),
                         egui::StrokeKind::Inside,
                     );
                     if escape {
@@ -551,7 +550,7 @@ impl Workbench<'_> {
                     let in_selection = column >= low.1 && column <= high.1;
                     let cell_painter = painter.with_clip_rect(rect.intersect(clip));
                     if view.header && rows > 0 && low.0 == 0 && in_selection {
-                        cell_painter.rect_filled(rect, 0, colors.accent.gamma_multiply(0.28));
+                        cell_painter.rect_filled(rect, 0, colors.selection);
                     }
                     cell_painter.text(
                         egui::pos2(rect.left() + CELL_PADDING, rect.center().y),

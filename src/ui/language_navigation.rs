@@ -80,12 +80,12 @@ impl Workbench<'_> {
                             .as_ref()
                             .and_then(|root| location.path.strip_prefix(root).ok())
                             .unwrap_or(&location.path);
-                        let response = ui
-                            .selectable_label(
-                                row == self.view.language_navigation.selected,
-                                RichText::new(&location.label).color(colors.text),
-                            )
-                            .on_hover_text(path.display().to_string());
+                        let response = crate::ui::widgets::selectable(
+                            ui,
+                            row == self.view.language_navigation.selected,
+                            RichText::new(&location.label).color(colors.text),
+                        )
+                        .on_hover_text(path.display().to_string());
                         if response.clicked() {
                             chosen = Some(index);
                         }

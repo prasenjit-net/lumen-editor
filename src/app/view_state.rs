@@ -398,10 +398,10 @@ pub(crate) enum Activity {
 impl Activity {
     pub(crate) fn title(self) -> &'static str {
         match self {
-            Self::Explorer => "EXPLORER",
-            Self::Search => "SEARCH",
-            Self::SourceControl => "SOURCE CONTROL",
-            Self::RunDebug => "RUN AND DEBUG",
+            Self::Explorer => "Files",
+            Self::Search => "Search",
+            Self::SourceControl => "Changes",
+            Self::RunDebug => "Tasks",
         }
     }
 }

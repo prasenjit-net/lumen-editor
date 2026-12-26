@@ -2116,6 +2116,7 @@ dependencies = [
  "lumen-task-core",
  "lumen-terminal-core",
  "muda",
+ "objc2-app-kit 0.3.2",
  "portable-pty",
  "pulldown-cmark",
  "raw-window-handle",

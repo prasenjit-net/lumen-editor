@@ -103,12 +103,13 @@ fn icon_button(
         } else {
             egui::Color32::TRANSPARENT
         };
-        ui.painter().rect_filled(rect, 3.0, fill);
+        ui.painter()
+            .rect_filled(rect, crate::ui::theme::ROW_RADIUS, fill);
         if response.has_focus() {
             ui.painter().rect_stroke(
                 rect.shrink(1.0),
                 3.0,
-                egui::Stroke::new(1.0_f32, colors.accent),
+                egui::Stroke::new(1.0_f32, colors.lamp_line),
                 egui::StrokeKind::Inside,
             );
         }
@@ -293,7 +294,7 @@ fn select_option(
             .show_ui(ui, |ui| {
                 for choice in &option.choices {
                     let selected = choice.value == option.current;
-                    let response = ui.selectable_label(selected, &choice.label);
+                    let response = crate::ui::widgets::selectable(ui, selected, &choice.label);
                     let response = if choice.description.is_empty() {
                         response
                     } else {
@@ -344,7 +345,7 @@ fn config_menu(
                 match option.kind {
                     ConfigKind::Toggle => {
                         let mut on = option.is_on();
-                        let label = marked_label(&option.label, changed, colors.accent);
+                        let label = marked_label(&option.label, changed, colors.info);
                         let response = ui
                             .add_enabled(enabled, egui::Checkbox::new(&mut on, label))
                             .on_hover_text(&hover)
@@ -365,7 +366,7 @@ fn config_menu(
                             .map_or(option.current.as_str(), |c| c.label.as_str());
                         let title = format!("{}: {current}", option.label);
                         ui.add_enabled_ui(enabled, |ui| {
-                            ui.menu_button(marked_label(&title, changed, colors.accent), |ui| {
+                            ui.menu_button(marked_label(&title, changed, colors.info), |ui| {
                                 for choice in &option.choices {
                                     let selected = choice.value == option.current;
                                     let text = if selected {

@@ -16,11 +16,7 @@ impl Shaper {
         buffer.set_tab_width(4);
         buffer.set_text(
             text,
-            &Attrs::new().family(if typography.bundled_font {
-                Family::Name("Hack")
-            } else {
-                Family::Monospace
-            }),
+            &Attrs::new().family(typography.font.shaping_family()),
             Shaping::Advanced,
             None,
         );

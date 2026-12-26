@@ -1,4 +1,4 @@
-use crate::{EditorSurface, SurfaceOutput};
+use crate::{EditorFont, EditorSurface, SurfaceOutput};
 use egui::{Context, Event, Id, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, pos2, vec2};
 use lumen_editor_core::{EditorBuffer, Selection};
 
@@ -142,7 +142,7 @@ fn typography_relayouts_geometry_without_mutating_document_or_history() {
     assert!(surface.set_typography(crate::Typography {
         font_size: 24.0,
         line_height: 32.0,
-        bundled_font: false
+        font: EditorFont::Platform
     }));
     let after = frame(&mut surface, &mut buffer, &ctx, vec![], 500.0);
     assert!(after.geometry.size().y > before.geometry.size().y);

@@ -1,7 +1,7 @@
 //! Two editor groups side by side. Each group draws exactly what a single editor
 //! draws (tab strip, breadcrumbs, document) by being *focused for the duration of
 //! its pass*; afterwards focus is put back on the group the user is working in.
-use super::{Workbench, widgets::surface};
+use super::{Workbench, widgets::pane};
 use crate::app::command::Command;
 use eframe::egui::{self, CursorIcon, Rect, Sense, Stroke};
 
@@ -82,7 +82,7 @@ impl Workbench<'_> {
         ui.painter().rect_stroke(
             columns[group].shrink(1.5),
             5,
-            Stroke::new(2.0_f32, colors.accent),
+            Stroke::new(2.0_f32, colors.lamp_line),
             egui::StrokeKind::Inside,
         );
         if let Some(strip) = self
@@ -94,8 +94,11 @@ impl Workbench<'_> {
         {
             let rects: Vec<Rect> = strip.tabs.iter().map(|(_, rect)| *rect).collect();
             if let Some(x) = super::tab_drag::marker_x(&rects, position) {
-                ui.painter()
-                    .vline(x, strip.band.y_range(), Stroke::new(2.0_f32, colors.accent));
+                ui.painter().vline(
+                    x,
+                    strip.band.y_range(),
+                    Stroke::new(2.0_f32, colors.lamp_line),
+                );
             }
         }
     }
@@ -164,7 +167,7 @@ impl Workbench<'_> {
                     .id_salt(("editor_group", group)),
             );
             child.set_clip_rect(rect.intersect(ui.clip_rect()));
-            surface(colors.bg).show(&mut child, |ui| {
+            pane(&mut child, colors.bg, |ui| {
                 ui.set_min_size(ui.available_size());
                 self.editor_group_body(ui, group > 0);
             });
@@ -189,7 +192,7 @@ impl Workbench<'_> {
         ui.painter().rect_stroke(
             focused.shrink(0.5),
             5,
-            Stroke::new(1.0_f32, colors.accent),
+            Stroke::new(1.0_f32, colors.lamp_line),
             egui::StrokeKind::Inside,
         );
 
@@ -806,7 +809,7 @@ mod tests {
             1000.0,
             vec![egui::Event::PointerMoved(target)],
         );
-        let accent = crate::ui::theme::Theme::Dark.palette().accent;
+        let accent = crate::ui::theme::Theme::Dark.palette().lamp_line;
         let highlighted = output.shapes.iter().any(|shape| {
             matches!(
                 &shape.shape,

@@ -127,7 +127,7 @@ fn form(
                 .selected_text("Choose a starting point…")
                 .show_ui(ui, |ui| {
                     for template in crate::app::task_editor::TaskTemplate::ALL {
-                        if ui.selectable_label(false, template.label()).clicked() {
+                        if crate::ui::widgets::selectable(ui, false, template.label()).clicked() {
                             template.apply(&mut tab.draft);
                             tab.follow_label();
                             tab.rebuild_texts();
@@ -171,10 +171,20 @@ fn form(
                 _ => "Process",
             })
             .show_ui(ui, |ui| {
-                ui.selectable_value(&mut tab.draft.kind, TaskKind::Process, "Process")
-                    .on_hover_text("Run an executable directly; arguments are literal");
-                ui.selectable_value(&mut tab.draft.kind, TaskKind::Shell, "Shell command")
-                    .on_hover_text("Run a command string through the shell");
+                crate::ui::widgets::selectable_value(
+                    ui,
+                    &mut tab.draft.kind,
+                    TaskKind::Process,
+                    "Process",
+                )
+                .on_hover_text("Run an executable directly; arguments are literal");
+                crate::ui::widgets::selectable_value(
+                    ui,
+                    &mut tab.draft.kind,
+                    TaskKind::Shell,
+                    "Shell command",
+                )
+                .on_hover_text("Run a command string through the shell");
             });
     });
     let shell = tab.draft.kind == TaskKind::Shell;
@@ -276,16 +286,20 @@ fn form(
             egui::ComboBox::from_id_salt(("task_matcher", id))
                 .selected_text(current)
                 .show_ui(ui, |ui| {
-                    if ui
-                        .selectable_label(tab.draft.problem_matcher.is_none(), "None")
-                        .clicked()
+                    if crate::ui::widgets::selectable(
+                        ui,
+                        tab.draft.problem_matcher.is_none(),
+                        "None",
+                    )
+                    .clicked()
                     {
                         tab.draft.problem_matcher = None;
                     }
                     for builtin in BuiltinMatcher::ALL {
                         let selected =
                             tab.draft.problem_matcher == Some(ProblemMatcherSpec::Builtin(builtin));
-                        if ui.selectable_label(selected, builtin.as_str()).clicked() {
+                        if crate::ui::widgets::selectable(ui, selected, builtin.as_str()).clicked()
+                        {
                             tab.draft.problem_matcher = Some(ProblemMatcherSpec::Builtin(builtin));
                         }
                     }
@@ -303,11 +317,31 @@ fn form(
                 Some(SavePolicy::None) => "Do not save",
             })
             .show_ui(ui, |ui| {
-                ui.selectable_value(&mut tab.draft.save, None, "Default (prompt)");
-                ui.selectable_value(&mut tab.draft.save, Some(SavePolicy::Prompt), "Prompt");
-                ui.selectable_value(&mut tab.draft.save, Some(SavePolicy::Save), "Save all");
-                ui.selectable_value(&mut tab.draft.save, Some(SavePolicy::None), "Do not save")
-                    .on_hover_text("The task sees the contents on disk");
+                crate::ui::widgets::selectable_value(
+                    ui,
+                    &mut tab.draft.save,
+                    None,
+                    "Default (prompt)",
+                );
+                crate::ui::widgets::selectable_value(
+                    ui,
+                    &mut tab.draft.save,
+                    Some(SavePolicy::Prompt),
+                    "Prompt",
+                );
+                crate::ui::widgets::selectable_value(
+                    ui,
+                    &mut tab.draft.save,
+                    Some(SavePolicy::Save),
+                    "Save all",
+                );
+                crate::ui::widgets::selectable_value(
+                    ui,
+                    &mut tab.draft.save,
+                    Some(SavePolicy::None),
+                    "Do not save",
+                )
+                .on_hover_text("The task sees the contents on disk");
             });
     });
     row(ui, "Output", &issues, &["transport"], colors, |ui| {
@@ -318,13 +352,15 @@ fn form(
                 Some(Transport::Pty) => "Terminal (PTY)",
             })
             .show_ui(ui, |ui| {
-                ui.selectable_value(&mut tab.draft.transport, None, "Default");
-                ui.selectable_value(
+                crate::ui::widgets::selectable_value(ui, &mut tab.draft.transport, None, "Default");
+                crate::ui::widgets::selectable_value(
+                    ui,
                     &mut tab.draft.transport,
                     Some(Transport::Pipe),
                     "Captured output",
                 );
-                ui.selectable_value(
+                crate::ui::widgets::selectable_value(
+                    ui,
                     &mut tab.draft.transport,
                     Some(Transport::Pty),
                     "Terminal (PTY)",

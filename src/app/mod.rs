@@ -168,6 +168,13 @@ impl Default for LumenApp {
 }
 impl eframe::App for LumenApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        #[cfg(target_os = "macos")]
+        if ctx.input(|input| input.viewport().fullscreen != Some(true)) {
+            crate::platform::window_buttons::center(
+                _frame,
+                f64::from(crate::ui::top_bar::HEIGHT * ctx.zoom_factor()),
+            );
+        }
         match self
             .capture
             .as_mut()
@@ -190,7 +197,7 @@ impl eframe::App for LumenApp {
         // an explorer click can still open a file in the editor this same frame.
         self.render_component(ctx, |workbench| workbench.title_bar(ctx));
         self.render_component(ctx, |workbench| workbench.status_bar(ctx));
-        self.render_component(ctx, |workbench| workbench.activity_bar(ctx));
+        self.render_component(ctx, |workbench| workbench.window_margins(ctx));
         self.ensure_source_control(ctx);
         self.ensure_tasks();
         self.poll_task_runs(ctx);
@@ -234,6 +241,7 @@ impl eframe::App for LumenApp {
         self.render_component(ctx, |workbench| workbench.safety_details_dialog(ctx));
         self.render_component(ctx, |workbench| workbench.workspace_replace_preview(ctx));
         self.render_component(ctx, |workbench| workbench.notice_toasts(ctx));
+        crate::ui::theme::paint_input_focus(ctx);
         self.maintain_documents(ctx);
         self.maintain_previews(ctx);
         self.poll_images(ctx);

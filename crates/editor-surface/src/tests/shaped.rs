@@ -1,5 +1,5 @@
 use super::*;
-use crate::Shaper;
+use crate::{EditorFont, Shaper};
 use unicode_segmentation::UnicodeSegmentation;
 
 fn shaped_fixture(text: &str) -> (EditorSurface, EditorBuffer, Context) {
@@ -18,7 +18,7 @@ fn typography_invalidates_shape_cache_and_caret_rows_together() {
     assert!(surface.set_typography(crate::Typography {
         font_size: 22.0,
         line_height: 30.0,
-        bundled_font: false
+        font: EditorFont::Platform
     }));
     let after = frame(&mut surface, &mut buffer, &ctx, vec![], 500.0);
     assert!(!std::sync::Arc::ptr_eq(
