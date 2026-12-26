@@ -397,10 +397,7 @@ pub(super) fn sticky(
     );
     let hovered = response.hovered();
     let painter = ui.painter();
-    // A scroll area draws a little past its edge; cover that as well.
-    let mut cover = band;
-    cover.min.y -= ui.visuals().clip_rect_margin + 1.0;
-    painter.rect_filled(cover, CornerRadius::ZERO, ui.visuals().panel_fill);
+    painter.rect_filled(band, CornerRadius::ZERO, ui.visuals().panel_fill);
     if hovered {
         painter.rect_filled(band, CornerRadius::same(3), colors.control_hover);
     }

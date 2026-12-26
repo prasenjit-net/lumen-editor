@@ -448,8 +448,13 @@ fn show_preview_hunk_page(
                         ui.separator();
                     }
                     let path = file.path.display().to_string();
-                    ui.add(egui::Label::new(RichText::new(&path).strong()).truncate())
-                        .on_hover_text(path);
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(&path).font(crate::ui::theme::semibold(ui.ctx(), 12.5)),
+                        )
+                        .truncate(),
+                    )
+                    .on_hover_text(path);
                     previous_file = Some(file.path.as_path());
                 }
                 ui.label(
@@ -606,6 +611,7 @@ fn result_row(
             .interact(row.response.rect, row.response.id, egui::Sense::click())
             .on_hover_text(&text)
             .on_hover_cursor(egui::CursorIcon::PointingHand);
+        let response = super::widgets::named(response, true, text.trim());
         clicked = response.clicked()
             || (response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)));
         if replace {

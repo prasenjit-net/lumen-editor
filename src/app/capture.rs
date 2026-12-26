@@ -4,7 +4,7 @@
 //! number of frames to let the layout settle, default 20) and launch Lumen on a
 //! disposable folder, e.g. `LUMEN_CAPTURE=/tmp/a.png lumen-editor /tmp/fixture`.
 //! `LUMEN_CAPTURE_COMMANDS=settings,theme_light,palette` runs those commands first,
-//! one per frame, and `LUMEN_CAPTURE_SIZE=1060x700` sets the window size (menu ids plus `problems`, `agents`, `changes`, `tasks`, `bottom`, `chat`; `text:abc` types
+//! one per frame, and `LUMEN_CAPTURE_SIZE=1060x700` sets the window size (menu ids plus `problems`, `agents`, `changes`, `tasks`, `bottom`, `chat`, `history`, `stashes`, `tags`, `branches`, `clone`, `task_editor`; `open:<path>` opens a file; `text:abc` types
 //! `abc` into whatever has focus, e.g. the palette's search box; `chat:<n>` opens saved
 //! session `n` and `send:<n>` sends its draft). The window is
 //! captured once, written as a PNG, and the app exits. Never point it
@@ -130,6 +130,10 @@ fn command_named(name: &str) -> Option<Step> {
     if let Some(text) = name.strip_prefix("text:") {
         return Some(Step::Text(text.to_owned()));
     }
+    // A file, with a path relative to the opened folder or absolute.
+    if let Some(path) = name.strip_prefix("open:") {
+        return Some(Step::Command(Command::OpenPath(path.into())));
+    }
     // An existing chat by its session number, for screenshots of a saved conversation,
     // and sending its draft, to show how the agent responds.
     if let Some(session) = name.strip_prefix("chat:") {
@@ -157,6 +161,12 @@ fn command_named(name: &str) -> Option<Step> {
         "notifications" => Some(Command::ShowNotifications),
         "tests" => Some(Command::ShowTests),
         "run" => Some(Command::RunDefaultTask("test")),
+        "branches" => Some(Command::OpenBranchDialog),
+        "clone" => Some(Command::OpenCloneDialog),
+        "history" => Some(Command::OpenHistoryDialog),
+        "stashes" => Some(Command::OpenStashDialog),
+        "tags" => Some(Command::OpenTagsDialog(None)),
+        "task_editor" => Some(Command::NewTaskEditor(lumen_task_core::Scope::User)),
         "bottom" => Some(Command::ToggleBottomPanel),
         "diff" => Some(Command::ShowSourceDiff(
             "src/parser.rs".into(),

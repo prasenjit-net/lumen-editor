@@ -288,6 +288,7 @@ fn select_option(
     }
     ui.add_enabled_ui(enabled, |ui| {
         egui::ComboBox::from_id_salt(("chat_option", id.0, &option.id))
+            .icon(crate::ui::widgets::combo_arrow)
             .width(width)
             .truncate()
             .selected_text(RichText::new(current).size(theme::META_SIZE))
@@ -347,7 +348,10 @@ fn config_menu(
                         let mut on = option.is_on();
                         let label = marked_label(&option.label, changed, colors.info);
                         let response = ui
-                            .add_enabled(enabled, egui::Checkbox::new(&mut on, label))
+                            .add_enabled_ui(enabled, |ui| {
+                                super::widgets::checkbox(ui, &mut on, label)
+                            })
+                            .inner
                             .on_hover_text(&hover)
                             .on_disabled_hover_text(&hover);
                         if response.changed() {

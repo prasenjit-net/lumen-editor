@@ -132,8 +132,10 @@ impl Workbench<'_> {
                                         if previous_file.as_deref() != Some(row.file.as_str()) {
                                             ui.label(
                                                 RichText::new(&row.file)
-                                                    .strong()
-                                                    .size(crate::ui::theme::META_SIZE)
+                                                    .font(crate::ui::theme::semibold(
+                                                        ui.ctx(),
+                                                        12.0,
+                                                    ))
                                                     .color(colors.text),
                                             );
                                             previous_file = Some(row.file.clone());

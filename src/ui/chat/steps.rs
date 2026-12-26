@@ -70,6 +70,14 @@ fn first_index(blocks: &[Block]) -> Option<usize> {
     })
 }
 
+/// Say what a foldable line is about and whether it is open. Its text ends in an
+/// arrow glyph, which would otherwise be read as an unknown character.
+fn name_fold(response: &egui::Response, open: bool, spoken: &str) {
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::CollapsingHeader, true, open, spoken)
+    });
+}
+
 /// "▸ Worked through 6 steps · read 3 files, ran 2 commands", clickable.
 fn summary_line(
     ui: &mut egui::Ui,
@@ -127,10 +135,7 @@ fn summary_line(
         galley,
         colors.muted,
     );
-    let spoken = format!("{title}. {detail}");
-    response.widget_info(|| {
-        egui::WidgetInfo::selected(egui::WidgetType::CollapsingHeader, true, open, &spoken)
-    });
+    name_fold(&response, open, &format!("{title}. {detail}"));
     response
         .on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text(if open {
@@ -296,6 +301,7 @@ fn tool(ui: &mut egui::Ui, item_id: &str, call: &ToolCall, pass: &mut Transcript
     if let Some((state, color)) = state {
         job.append(&format!("  ·  {state}"), 0.0, format(color));
     }
+    let spoken = job.text.clone();
     if has_detail {
         let caret = if open {
             icon::CARET_DOWN
@@ -322,6 +328,7 @@ fn tool(ui: &mut egui::Ui, item_id: &str, call: &ToolCall, pass: &mut Transcript
             } else {
                 "Show the output"
             });
+        name_fold(&response, open, &spoken);
         if response.clicked() {
             open = !open;
             ui.data_mut(|data| data.insert_temp(key, open));
@@ -389,6 +396,7 @@ fn explored(
         } else {
             "Show every call"
         });
+    name_fold(&response, open, &summary);
     if response.clicked() {
         open = !open;
         ui.data_mut(|data| data.insert_temp(key, open));

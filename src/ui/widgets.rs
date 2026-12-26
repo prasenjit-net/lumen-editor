@@ -255,6 +255,32 @@ pub(crate) fn spinner_before_label(
         .paint_at(ui, egui::Rect::from_center_size(center, Vec2::splat(SIZE)));
 }
 
+/// Give fields and checkboxes the editor's color as a well. A floating surface has
+/// the color fields normally have, so without this they cannot be seen on one.
+pub(crate) fn sunken_fields(ui: &mut egui::Ui) {
+    let colors = crate::ui::theme::palette(ui.visuals());
+    let visuals = ui.visuals_mut();
+    visuals.text_edit_bg_color = Some(colors.bg);
+    visuals.widgets.inactive.bg_fill = colors.bg;
+    visuals.widgets.hovered.bg_fill = colors.bg;
+}
+
+/// The arrow of a drop-down list, from Lumen's own icons.
+pub(crate) fn combo_arrow(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    visuals: &egui::style::WidgetVisuals,
+    _open: bool,
+) {
+    ui.painter().text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        icon::CARET_DOWN,
+        egui::FontId::proportional(12.0),
+        visuals.fg_stroke.color,
+    );
+}
+
 /// A checkbox whose box has a visible border, so an unchecked box doesn't
 /// disappear into the surface behind it.
 pub(crate) fn checkbox(

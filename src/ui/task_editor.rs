@@ -124,6 +124,7 @@ fn form(
     if is_new {
         row(ui, "Template", &issues, &["template"], colors, |ui| {
             egui::ComboBox::from_id_salt(("task_template", id))
+                .icon(crate::ui::widgets::combo_arrow)
                 .selected_text("Choose a starting point…")
                 .show_ui(ui, |ui| {
                     for template in crate::app::task_editor::TaskTemplate::ALL {
@@ -166,6 +167,7 @@ fn form(
     }
     row(ui, "Type", &issues, &["type"], colors, |ui| {
         egui::ComboBox::from_id_salt(("task_kind", id))
+            .icon(crate::ui::widgets::combo_arrow)
             .selected_text(match tab.draft.kind {
                 TaskKind::Shell => "Shell command",
                 _ => "Process",
@@ -284,6 +286,7 @@ fn form(
                 Some(ProblemMatcherSpec::Pattern { .. }) => "Custom pattern (edit in TOML)".into(),
             };
             egui::ComboBox::from_id_salt(("task_matcher", id))
+                .icon(crate::ui::widgets::combo_arrow)
                 .selected_text(current)
                 .show_ui(ui, |ui| {
                     if crate::ui::widgets::selectable(
@@ -310,6 +313,7 @@ fn form(
     );
     row(ui, "Save before run", &issues, &["save"], colors, |ui| {
         egui::ComboBox::from_id_salt(("task_save", id))
+            .icon(crate::ui::widgets::combo_arrow)
             .selected_text(match tab.draft.save {
                 None => "Default (prompt)",
                 Some(SavePolicy::Prompt) => "Prompt",
@@ -346,6 +350,7 @@ fn form(
     });
     row(ui, "Output", &issues, &["transport"], colors, |ui| {
         egui::ComboBox::from_id_salt(("task_transport", id))
+            .icon(crate::ui::widgets::combo_arrow)
             .selected_text(match tab.draft.transport {
                 None => "Default",
                 Some(Transport::Pipe) => "Captured output",

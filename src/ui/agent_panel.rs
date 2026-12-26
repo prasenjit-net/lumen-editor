@@ -277,8 +277,7 @@ impl Workbench<'_> {
                             ui.add_space(4.0);
                             ui.label(
                                 RichText::new(group.label())
-                                    .size(10.0)
-                                    .strong()
+                                    .font(theme::semibold(ui.ctx(), 11.0))
                                     .color(colors.muted),
                             );
                             continue;

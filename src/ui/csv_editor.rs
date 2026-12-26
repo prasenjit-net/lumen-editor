@@ -178,8 +178,7 @@ impl Workbench<'_> {
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     let mut header = view.header;
-                    if ui
-                        .checkbox(&mut header, "First row is header")
+                    if super::widgets::checkbox(ui, &mut header, "First row is header")
                         .on_hover_text("Show the first row as column titles")
                         .changed()
                     {
@@ -188,7 +187,7 @@ impl Workbench<'_> {
                         view.head = view.anchor;
                     }
                     let current = view.delimiter();
-                    egui::ComboBox::from_id_salt(("csv-delimiter", source))
+                    egui::ComboBox::from_id_salt(("csv-delimiter", source)).icon(crate::ui::widgets::combo_arrow)
                         .selected_text(delimiter_name(current))
                         .width(80.0)
                         .show_ui(ui, |ui| {

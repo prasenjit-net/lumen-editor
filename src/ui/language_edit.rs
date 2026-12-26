@@ -95,7 +95,7 @@ impl Workbench<'_> {
                                     .and_then(|root| row.path.strip_prefix(root).ok())
                                     .unwrap_or(&row.path);
                                 ui.add_space(4.0);
-                                ui.label(RichText::new(shown.display().to_string()).strong().color(colors.text));
+                                ui.label(RichText::new(shown.display().to_string()).font(crate::ui::theme::semibold(ui.ctx(), 12.5)).color(colors.text));
                             }
                             ui.label(
                                 RichText::new(format!("{:>5} − {}", row.line, row.before))

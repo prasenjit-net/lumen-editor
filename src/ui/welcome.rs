@@ -165,8 +165,10 @@ fn heading(ui: &mut egui::Ui, text: &str) {
     let colors = crate::ui::theme::palette(ui.visuals());
     ui.label(
         RichText::new(text.to_uppercase())
-            .size(crate::ui::theme::META_SIZE)
-            .strong()
+            .font(crate::ui::theme::semibold(
+                ui.ctx(),
+                crate::ui::theme::META_SIZE,
+            ))
             .color(colors.muted),
     );
     ui.add_space(4.0);

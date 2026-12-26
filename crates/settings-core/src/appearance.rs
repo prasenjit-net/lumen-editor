@@ -48,7 +48,7 @@ pub(crate) const SCHEMA: SectionSchema = SectionSchema {
             default: DefaultValue::Bool(false),
             name: "Reduce Motion",
             category: "Appearance",
-            help: "Show hover, toggle and notification changes at once instead of fading them. Spinners still turn.",
+            help: "Show hover, toggle and notification changes at once instead of fading them, and jump instead of gliding when a list scrolls. Spinners still turn.",
             aliases: "animation transitions accessibility motion",
             control: Control::Bool,
             document: false,

@@ -243,11 +243,14 @@ impl Workbench<'_> {
             })
             .collect();
         let mut user_tops: Vec<(usize, f32)> = Vec::new();
+        // Text drawn past the edge would show between the title and the pinned message.
+        let margin = std::mem::take(&mut ui.visuals_mut().clip_rect_margin);
         let output = ScrollArea::vertical()
             .id_salt(("chat_transcript", id.0))
             .stick_to_bottom(true)
             .auto_shrink([false, false])
             .show(ui, |ui| {
+                ui.visuals_mut().clip_rect_margin = margin;
                 ui.add_space(10.0);
                 ui.horizontal(|ui| {
                     ui.add_space(inset);
@@ -337,6 +340,7 @@ impl Workbench<'_> {
                     });
                 });
             });
+        ui.visuals_mut().clip_rect_margin = margin;
 
         let items = hub.live(id).map_or(0, |live| live.model.items.len());
         let viewport = output.inner_rect;
@@ -1138,8 +1142,7 @@ fn queue_list(
     }
     ui.label(
         RichText::new(format!("Queue · {} pending", queued.len()))
-            .size(10.0)
-            .strong()
+            .font(theme::semibold(ui.ctx(), 11.0))
             .color(colors.muted),
     );
     for (position, prompt) in queued.iter().enumerate() {
@@ -1422,6 +1425,8 @@ fn composer(
                         if ui.add(attach).on_hover_text("Attach files").clicked() {
                             commands.push(Command::ChatAttach(id));
                         }
+                        // With too little room, say nothing rather than "…".
+                        if ui.available_width() >= 60.0 {
                         ui.add(
                             egui::Label::new(
                                 RichText::new(if busy {
@@ -1434,6 +1439,7 @@ fn composer(
                             )
                             .truncate(),
                         );
+                        }
                     });
                 },
             );
