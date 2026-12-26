@@ -143,6 +143,9 @@ pub(crate) enum Command {
     ToggleBottomPanel,
     ToggleOutput,
     ToggleAgentPanel,
+    /// Open the notifications list under its bell.
+    ShowNotifications,
+    ClearNotifications,
     ShowOutput,
     ShowProblems,
     ShowTerminal,

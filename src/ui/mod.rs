@@ -35,6 +35,7 @@ mod output;
 mod palette;
 mod popup_place;
 mod problems;
+mod running_work;
 mod settings;
 pub(crate) mod shortcut;
 mod side_pane;

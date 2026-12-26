@@ -549,6 +549,10 @@ fn palette_commands() -> Vec<(String, Command)> {
             format!("{}  View: Output", icon::OUTPUT),
             Command::ToggleOutput,
         ),
+        (
+            format!("{}  View: Notifications", icon::BELL),
+            Command::ShowNotifications,
+        ),
     ]
     .into_iter()
     .chain(ThemeChoice::ALL.map(|choice| {

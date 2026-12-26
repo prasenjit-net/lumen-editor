@@ -627,7 +627,6 @@ impl LumenApp {
             parent,
             &format!("Task group '{label}': {}", outcome.summary()),
         );
-        self.view.status = format!("'{label}': {}", outcome.summary());
         let mut restart_key = None;
         if let Some(run) = self.view.task_runs.get_mut(parent) {
             run.log.finish();
@@ -637,6 +636,7 @@ impl LumenApp {
             }
             run.state = RunState::Finished(outcome);
         }
+        self.report_finished_run(parent);
         if let Some(key) = restart_key {
             restarts.push(key);
         }

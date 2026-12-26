@@ -2,7 +2,11 @@
 //! workflows. Processes live behind `TaskProcess`; the UI shows `TaskRuns` and
 //! issues typed commands. Delayed events can only reach the run that owns the
 //! process (runs are addressed by `RunId`, never by tab position or label).
-use super::LumenApp;
+use super::{
+    LumenApp,
+    command::Command,
+    notices::{NoticeDraft, Severity},
+};
 use crate::{
     model::task_output::RunLog,
     services::task_process::{ExitReport, TaskEvent, TaskProcess},
@@ -1055,7 +1059,7 @@ impl LumenApp {
         }
         ctx.request_repaint_after(Duration::from_millis(100));
         let budget = FRAME_BYTES / self.view.task_runs.active_process_count().max(1);
-        let mut messages = Vec::new();
+        let mut finished = Vec::new();
         let mut restarts = Vec::new();
         for run in self
             .view
@@ -1064,8 +1068,8 @@ impl LumenApp {
             .iter_mut()
             .filter(|r| r.is_active())
         {
-            if let Some(message) = poll_run(run, now, budget) {
-                messages.push(message);
+            if poll_run(run, now, budget) {
+                finished.push(run.id);
             }
             if !run.is_active()
                 && run.restart_after
@@ -1074,8 +1078,8 @@ impl LumenApp {
                 restarts.push(run.key.clone());
             }
         }
-        if let Some(message) = messages.pop() {
-            self.view.status = message;
+        for id in finished {
+            self.report_finished_run(id);
         }
         self.advance_invocations(now, ctx);
         for key in restarts {
@@ -1103,6 +1107,42 @@ impl LumenApp {
         }
         self.view.task_runs.enforce_retention();
         self.advance_task_transitions(now, ctx);
+    }
+
+    /// Say how a run ended. A failure pops up with a way to its output; a run
+    /// that is part of a group leaves that to the group.
+    pub(super) fn report_finished_run(&mut self, id: RunId) {
+        let Some(run) = self.view.task_runs.get(id) else {
+            return;
+        };
+        let Some(outcome) = run.outcome() else {
+            return;
+        };
+        let mut detail = outcome.summary();
+        let found = run.problems.len() + run.problems_dropped;
+        if found > 0 {
+            let noun = if found == 1 { "problem" } else { "problems" };
+            detail.push_str(&format!(", {found} {noun} found"));
+        }
+        let failed = !outcome.is_success() && *outcome != RunOutcome::Cancelled;
+        let quiet = self.view.notices.quiet || *outcome == RunOutcome::Cancelled;
+        let part_of_group = self.view.task_runs.parent_label(id).is_some();
+        if part_of_group || (quiet && !failed) {
+            self.view.status = format!("'{}': {detail}", run.label);
+            return;
+        }
+        let (severity, title) = if failed {
+            (Severity::Error, format!("{} failed", run.label))
+        } else {
+            (Severity::Success, format!("{} finished", run.label))
+        };
+        let key = format!("task {:?} {}", run.key.scope, run.key.id);
+        self.announce(
+            NoticeDraft::new(severity, title)
+                .detail(detail)
+                .action("Show", Command::ShowTaskRun(id))
+                .key(key),
+        );
     }
 
     /// Open a problem's file at its line and column.
@@ -1230,16 +1270,18 @@ fn refresh_screen(run: &mut TaskRun) {
     }
 }
 
-/// Advance one run; returns a status message when it just finished.
-fn poll_run(run: &mut TaskRun, now: Instant, budget: usize) -> Option<String> {
+/// Advance one run; returns whether it just finished.
+fn poll_run(run: &mut TaskRun, now: Instant, budget: usize) -> bool {
     // The process is detached from the run while it is polled so output can be
     // fed into the run's log or emulator without aliasing the borrow.
-    let mut process = run.process.take()?;
-    let message = poll_run_with(run, process.as_mut(), now, budget);
+    let Some(mut process) = run.process.take() else {
+        return false;
+    };
+    let finished = poll_run_with(run, process.as_mut(), now, budget);
     if run.is_active() {
         run.process = Some(process);
     }
-    message
+    finished
 }
 
 fn poll_run_with(
@@ -1247,7 +1289,7 @@ fn poll_run_with(
     process: &mut dyn TaskProcess,
     now: Instant,
     budget: usize,
-) -> Option<String> {
+) -> bool {
     for event in process.drain(budget) {
         match event {
             TaskEvent::Output(stream, bytes) => feed(run, stream, &bytes),
@@ -1309,13 +1351,15 @@ fn poll_run_with(
         run.forced = true;
         process.force_stop();
     }
-    let exited = run.exit?;
+    let Some(exited) = run.exit else {
+        return false;
+    };
     let drained = run.closed_streams >= 2;
     let overdue = run
         .exited_at
         .is_some_and(|at| now.saturating_duration_since(at) >= DRAIN_DEADLINE);
     if !(drained || overdue) {
-        return None;
+        return false;
     }
     if !drained {
         // A descendant outlived the process and holds the pipes open: stop
@@ -1353,17 +1397,8 @@ fn poll_run_with(
         },
     };
     run.ended = Some(now);
-    let found = if run.problems.is_empty() {
-        String::new()
-    } else {
-        format!(
-            " · {} problem(s) found",
-            run.problems.len() + run.problems_dropped
-        )
-    };
-    let message = format!("'{}': {}{found}", run.label, outcome.summary());
     run.state = RunState::Finished(outcome);
-    Some(message)
+    true
 }
 
 /// A folder change waiting for the user to decide what happens to running tasks.
@@ -3382,7 +3417,7 @@ depends_on = ["deploy", "smoke"]
             Some(&RunOutcome::Succeeded(ExitReport::Code(0)))
         );
         assert!(
-            h.app.view.status.contains("2 problem(s) found"),
+            h.app.view.status.contains("2 problems found"),
             "{}",
             h.app.view.status
         );
@@ -3463,12 +3498,15 @@ depends_on = ["deploy", "smoke"]
         assert_eq!(h.run_at(0).problems.len(), MAX_PROBLEMS_PER_RUN);
         assert_eq!(h.run_at(0).problems_dropped, 20);
         h.complete(0, 1);
+        h.app.view.notices.deliver(0.0);
+        let notice = h.app.view.notices.toasts(0.0)[0].clone();
         assert!(
-            h.app
-                .view
-                .status
-                .contains(&format!("{} problem(s)", MAX_PROBLEMS_PER_RUN + 20))
+            notice
+                .detail
+                .unwrap()
+                .contains(&format!("{} problems", MAX_PROBLEMS_PER_RUN + 20))
         );
+        assert_eq!(notice.actions[0].label, "Show");
         h.run("b");
         say(&mut h, 1, "b.c:1:1: error: live\n");
         h.poll_at(Instant::now());

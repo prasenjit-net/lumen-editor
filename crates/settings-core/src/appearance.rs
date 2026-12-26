@@ -34,6 +34,16 @@ pub(crate) const SCHEMA: SectionSchema = SectionSchema {
             document: false,
         },
         Setting {
+            id: "workbench.quiet_results",
+            default: DefaultValue::Bool(true),
+            name: "Keep Routine Results Quiet",
+            category: "Appearance",
+            help: "Report saves, pushes and other routine results in the status line only. Turn off to also get a notification.",
+            aliases: "notifications toast messages status feedback",
+            control: Control::Bool,
+            document: false,
+        },
+        Setting {
             id: "workbench.reduce_motion",
             default: DefaultValue::Bool(false),
             name: "Reduce Motion",

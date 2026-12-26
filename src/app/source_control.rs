@@ -1,6 +1,8 @@
 //! Asynchronous, read-only Git status and diff requests.
 use super::{
     LumenApp,
+    command::Command,
+    notices::{NoticeDraft, Severity},
     view_state::{Activity, CommitDraft},
 };
 use crate::services::source_control::{DiffSide, GitComparison, GitSnapshot, SourceControlService};
@@ -925,7 +927,13 @@ impl LumenApp {
                 self.invalidate_repo_extras();
                 match result {
                     Ok(status) => {
-                        self.view.status = status;
+                        let subject = message.lines().next().unwrap_or_default().to_owned();
+                        let mut notice =
+                            NoticeDraft::new(Severity::Success, status).detail(subject);
+                        if self.can_push_after_commit() {
+                            notice = notice.action("Push", Command::PushSourceControl);
+                        }
+                        self.announce(notice.key("commit"));
                         if self.view.source_control.commit_message.trim() == message {
                             self.view.source_control.commit_message.clear();
                             self.view.source_control.amend_commit = false;
@@ -969,6 +977,17 @@ impl LumenApp {
                 ctx.request_repaint_after(Duration::from_millis(100));
             }
         }
+    }
+
+    /// A commit just made can go straight to an upstream that has nothing new.
+    fn can_push_after_commit(&self) -> bool {
+        self.view
+            .source_control
+            .snapshot
+            .as_ref()
+            .and_then(|snapshot| snapshot.upstream.as_ref())
+            .and_then(|upstream| upstream.ahead_behind)
+            .is_some_and(|(_, behind)| behind == 0)
     }
 
     fn finish_source_diff(

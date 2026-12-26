@@ -559,6 +559,8 @@ pub(crate) struct ViewState {
     pub(crate) sidebar_visible: bool,
     pub(crate) status: String,
     pub(crate) notices: super::notices::Notices,
+    /// A command asked for the notifications list; its bell opens it when drawn.
+    pub(crate) notifications_requested: bool,
     pub(crate) safety_notices: Vec<String>,
     pub(crate) safety_details_open: bool,
     /// Document waiting on the unsaved-changes prompt. A stable ID, so reordering
@@ -710,6 +712,7 @@ impl Default for ViewState {
             sidebar_visible: true,
             status: "Ready".into(),
             notices: Default::default(),
+            notifications_requested: false,
             safety_notices: Vec::new(),
             safety_details_open: false,
             pending_close: None,

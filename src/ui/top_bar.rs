@@ -14,7 +14,7 @@ pub(crate) const HEIGHT: f32 = 46.0;
 #[cfg(target_os = "macos")]
 const TRAFFIC_LIGHTS: f32 = 80.0;
 /// Below these widths the chips give up their labels, then the project name.
-const COMPACT_BELOW: f32 = 860.0;
+const COMPACT_BELOW: f32 = 940.0;
 const NARROW_BELOW: f32 = 640.0;
 const CHIP_HEIGHT: f32 = 28.0;
 const TEXT: f32 = 13.0;
@@ -443,7 +443,7 @@ impl Workbench<'_> {
         }
     }
 
-    /// Drawn right to left: Settings at the edge, then Agents, then Run.
+    /// Drawn right to left: Settings at the edge, then the bell, Agents and Run.
     fn top_right(&mut self, ui: &mut egui::Ui, width: f32) {
         let colors = super::theme::palette(ui.visuals());
         let compact = width < COMPACT_BELOW;
@@ -453,10 +453,26 @@ impl Workbench<'_> {
         if settings.clicked() {
             self.command(Command::Settings);
         }
+        self.notifications_chip(ui);
         if self.view.settings.boolean("agent.enabled") {
             self.agents_chip(ui, compact);
         }
         self.task_launcher(ui, compact);
+    }
+
+    /// The bell, with how many results popped up since its list was last opened.
+    fn notifications_chip(&mut self, ui: &mut egui::Ui) {
+        let colors = super::theme::palette(ui.visuals());
+        let unread = self.view.notices.unread();
+        let name = if unread == 0 {
+            "Notifications".to_owned()
+        } else {
+            format!("Notifications: {unread} new")
+        };
+        let mut chip = Chip::new(Lead::Glyph(icon::BELL, colors.muted), "", &name);
+        chip.badge = (unread > 0).then(|| widgets::badge_text(unread));
+        let response = chip.show(ui).on_hover_text(&name);
+        self.notifications_list(&response);
     }
 
     fn agents_chip(&mut self, ui: &mut egui::Ui, compact: bool) {
@@ -741,6 +757,12 @@ mod tests {
             app.view.tasks.selected = Some(TaskKey::new(Scope::Workspace, "build"));
             app.editor.workspace = Some("/work/a-project-with-a-long-name".into());
             app.view.source_control.snapshot = Some(snapshot());
+            for n in 0..120 {
+                let text = format!("Error {n}");
+                app.view
+                    .notices
+                    .post(crate::app::notices::Severity::Error, text, 0.0);
+            }
             frame(&mut app, &ctx, width, vec![]);
             let output = frame(&mut app, &ctx, width, vec![]);
             let mut bar: Vec<_> = controls(&output)
@@ -805,6 +827,7 @@ mod tests {
             "Run selected task",
             "Choose the task to run",
             "Coding agents: Agents",
+            "Notifications",
             "Settings",
             "Toggle Sidebar",
             "Toggle Bottom Panel",
