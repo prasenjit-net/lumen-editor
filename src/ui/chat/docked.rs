@@ -1,44 +1,24 @@
-//! What the cards docked above the message box share: the card frame with its
-//! coloured edge, and a body that scrolls past a height limit.
+//! What the cards that wait for you share: the frame with its lamp edge, and a
+//! body that scrolls past a height limit.
 use crate::ui::theme;
 use eframe::egui::{self, Frame, Margin, ScrollArea};
 
-/// A docked card: a quiet panel with an `edge` coloured left border.
+/// A card that waits for you, which its lamp-colored edge says.
 pub(super) fn card<R>(
     ui: &mut egui::Ui,
-    edge: egui::Color32,
     colors: &theme::Palette,
     add: impl FnOnce(&mut egui::Ui) -> R,
-) -> R {
-    let shown = Frame::default()
-        .fill(colors.panel)
-        .corner_radius(crate::ui::theme::CONTROL_RADIUS)
-        .inner_margin(Margin {
-            left: 14,
-            right: 12,
-            top: 8,
-            bottom: 10,
-        })
+) -> egui::InnerResponse<R> {
+    Frame::default()
+        .fill(colors.raise)
+        .stroke(egui::Stroke::new(1.0_f32, colors.lamp_line))
+        .corner_radius(theme::PANE_RADIUS)
+        .inner_margin(Margin::symmetric(12, 10))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 6.0;
             add(ui)
-        });
-    let rect = shown.response.rect;
-    ui.painter().rect_filled(
-        egui::Rect::from_min_max(
-            rect.left_top(),
-            egui::pos2(rect.left() + 3.0, rect.bottom()),
-        ),
-        egui::CornerRadius {
-            nw: 3,
-            sw: 3,
-            ne: 0,
-            se: 0,
-        },
-        edge,
-    );
-    shown.inner
+        })
 }
 
 /// Content that scrolls once it is taller than `limit`. A docked card sits in

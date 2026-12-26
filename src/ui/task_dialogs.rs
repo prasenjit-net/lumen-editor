@@ -43,7 +43,13 @@ impl Workbench<'_> {
         let dirty = pending.dirty_files.clone();
         let mut answer = None;
         let dialog = Dialog::new(title).width(480.0).show(ctx, |ui| {
-            ui.add(egui::Label::new(RichText::new(format!("Run '{label}'?")).strong()).wrap());
+            ui.add(
+                egui::Label::new(
+                    RichText::new(format!("Run '{label}'?"))
+                        .font(crate::ui::theme::semibold(ui.ctx(), 13.0)),
+                )
+                .wrap(),
+            );
             if task_count > 1 {
                 ui.label(
                     RichText::new(format!("This starts {task_count} tasks."))
@@ -54,11 +60,7 @@ impl Workbench<'_> {
             for (name, command_line, cwd, env_names) in &items {
                 ui.add_space(4.0);
                 if items.len() > 1 {
-                    ui.label(
-                        RichText::new(name)
-                            .strong()
-                            .size(crate::ui::theme::META_SIZE),
-                    );
+                    ui.label(RichText::new(name).font(crate::ui::theme::semibold(ui.ctx(), 12.0)));
                 }
                 ui.label(
                     RichText::new("Command")
@@ -151,7 +153,11 @@ impl Workbench<'_> {
         let mut answer = None;
         let dialog = Dialog::new("Run task").width(440.0).show(ctx, |ui| {
             ui.add(
-                egui::Label::new(RichText::new(format!("Inputs for '{title}'")).strong()).wrap(),
+                egui::Label::new(
+                    RichText::new(format!("Inputs for '{title}'"))
+                        .font(crate::ui::theme::semibold(ui.ctx(), 13.0)),
+                )
+                .wrap(),
             );
             ui.add_space(6.0);
             for (index, prompt) in pending.prompts.iter_mut().enumerate() {
@@ -163,6 +169,7 @@ impl Workbench<'_> {
                 match prompt.kind {
                     lumen_task_core::InputKind::Choice => {
                         egui::ComboBox::from_id_salt(("task_input", index))
+                            .icon(crate::ui::widgets::combo_arrow)
                             .selected_text(prompt.value.clone())
                             .width(260.0)
                             .show_ui(ui, |ui| {

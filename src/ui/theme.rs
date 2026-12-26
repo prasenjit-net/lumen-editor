@@ -324,6 +324,14 @@ pub(crate) fn syntax_palette(scheme: &str) -> lumen_editor_surface::SyntaxPalett
 /// Tell every animated control whether the user asked for no motion.
 pub(crate) fn set_reduce_motion(ctx: &egui::Context, reduce: bool) {
     ctx.data_mut(|data| data.insert_temp(egui::Id::new("lumen_reduce_motion"), reduce));
+    let scrolling = if reduce {
+        egui::style::ScrollAnimation::none()
+    } else {
+        egui::style::ScrollAnimation::default()
+    };
+    if ctx.style().scroll_animation != scrolling {
+        ctx.all_styles_mut(|style| style.scroll_animation = scrolling);
+    }
 }
 
 /// How long a fade should take: `seconds`, or zero when motion is reduced.
@@ -793,6 +801,17 @@ mod tests {
                 app.editor.files[0].id
             ))
         ));
+    }
+
+    #[test]
+    fn reduced_motion_stops_fades_and_scrolling() {
+        let ctx = egui::Context::default();
+        for reduce in [true, false] {
+            set_reduce_motion(&ctx, reduce);
+            assert_eq!(motion_time(&ctx, 0.2) == 0.0, reduce);
+            let still = ctx.style().scroll_animation == egui::style::ScrollAnimation::none();
+            assert_eq!(still, reduce);
+        }
     }
 
     #[test]

@@ -561,6 +561,7 @@ mod tests {
                 allows: true,
                 risk: RiskLevel::Medium,
             }],
+            edits: vec![],
             plan: None,
         })
     }

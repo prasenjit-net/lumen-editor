@@ -66,7 +66,10 @@ impl Dialog {
             close_clicked = title_strip(ui, &self.title);
             Frame::default()
                 .inner_margin(Margin::symmetric(14, 12))
-                .show(ui, |ui| body(ui))
+                .show(ui, |ui| {
+                    super::widgets::sunken_fields(ui);
+                    body(ui)
+                })
                 .inner
         };
         if self.modal {
@@ -131,7 +134,9 @@ fn title_strip(ui: &mut egui::Ui, title: &str) -> bool {
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     ui.add(
                         egui::Label::new(
-                            RichText::new(title).size(12.5).strong().color(colors.text),
+                            RichText::new(title)
+                                .font(super::theme::semibold(ui.ctx(), 13.0))
+                                .color(colors.text),
                         )
                         .truncate(),
                     );
@@ -222,6 +227,32 @@ mod tests {
             title,
             close_labelled: labels.iter().any(|label| label == "Close dialog"),
             width,
+        }
+    }
+
+    #[test]
+    fn fields_and_checkboxes_can_be_told_from_the_dialog_behind_them() {
+        use crate::ui::theme::{self, Theme};
+        for theme in [Theme::Dark, Theme::Light] {
+            let ctx = egui::Context::default();
+            configure_ui(&ctx);
+            ctx.set_visuals(theme::visuals(theme));
+            let mut seen = None;
+            for _ in 0..2 {
+                let _ = ctx.run(Default::default(), |ctx| {
+                    Dialog::new("Stashes").show(ctx, |ui| {
+                        let visuals = ui.visuals();
+                        seen = Some((
+                            visuals.text_edit_bg_color(),
+                            visuals.widgets.inactive.bg_fill,
+                            visuals.window_fill,
+                        ));
+                    });
+                });
+            }
+            let (field, checkbox, surface) = seen.unwrap();
+            assert_ne!(field, surface);
+            assert_ne!(checkbox, surface);
         }
     }
 

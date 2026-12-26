@@ -39,7 +39,7 @@ pub(super) fn plan_card(
         .data(|data| data.get_temp::<bool>(sent_key))
         .unwrap_or(false);
     let mut chosen = None;
-    docked::card(ui, colors.lamp_line, colors, |ui| {
+    docked::card(ui, colors, |ui| {
         if header(ui, session, plan, collapsed, colors, commands) {
             collapsed = !collapsed;
         }
@@ -63,6 +63,7 @@ pub(super) fn plan_card(
                 ui.add(
                     egui::TextEdit::multiline(note)
                         .id(base.with("note"))
+                        .background_color(colors.bg)
                         .hint_text("Feedback for the agent (optional)")
                         .desired_rows(2)
                         .desired_width(f32::INFINITY),
@@ -127,13 +128,17 @@ fn header(
                 }
             }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                ui.label(RichText::new(icon::CHECKLIST).size(12.0).color(colors.info));
+                ui.label(
+                    RichText::new(icon::CHECKLIST)
+                        .size(12.0)
+                        .color(colors.lamp_text),
+                );
                 let title = plan
                     .title()
                     .unwrap_or_else(|| "Plan ready for review".to_string());
-                let font = egui::FontId::proportional(11.5);
+                let font = theme::semibold(ui.ctx(), 13.0);
                 let fitted = widgets::ellipsize(ui, &title, &font, ui.available_width());
-                ui.label(RichText::new(fitted).font(font).strong().color(colors.info))
+                ui.label(RichText::new(fitted).font(font).color(colors.text))
                     .on_hover_text(title);
             });
         });
@@ -227,6 +232,7 @@ mod tests {
                 choice("approve", "Approve", true),
                 choice("keep", "Keep planning", false),
             ],
+            edits: vec![],
             plan: Some(PlanReview {
                 text,
                 file: Some("/plans/p.md".into()),

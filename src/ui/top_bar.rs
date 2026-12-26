@@ -498,17 +498,21 @@ impl Workbench<'_> {
         let shown = if compact { "" } else { label };
         let response = Chip::new(lead, shown, format!("Coding agents: {label}"))
             .show(ui)
-            .on_hover_text(format!(
-                "{} the agents ({})",
-                if self.view.agents.open {
-                    "Hide"
-                } else {
-                    "Show"
-                },
-                super::shortcut::primary("Shift+A")
-            ));
+            .on_hover_text(if waiting {
+                "Go to the chat that waits for you".to_owned()
+            } else {
+                format!(
+                    "{} the agents ({})",
+                    if self.view.agents.open {
+                        "Hide"
+                    } else {
+                        "Show"
+                    },
+                    super::shortcut::primary("Shift+A")
+                )
+            });
         if response.clicked() {
-            self.command(Command::ToggleAgentPanel);
+            self.command(Command::OpenAgents);
         }
     }
 

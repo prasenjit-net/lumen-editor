@@ -35,7 +35,7 @@ pub(super) fn question_card(
     let mut reply = keys(ui, base, questions, form, &holders);
     let question = questions.get(form.step())?;
     let mut keyboard = KeyboardScope::default();
-    docked::card(ui, colors.lamp_line, colors, |ui| {
+    docked::card(ui, colors, |ui| {
         ui.add_enabled_ui(!form.is_sent(), |ui| {
             if header(ui, question, form, questions.len(), colors) {
                 reply = reply.take().or_else(|| form.skip());
@@ -101,15 +101,19 @@ fn header(
                 );
             }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                ui.label(RichText::new(icon::QUESTION).size(12.0).color(colors.info));
+                ui.label(
+                    RichText::new(icon::QUESTION)
+                        .size(12.0)
+                        .color(colors.lamp_text),
+                );
                 let title = if question.header.trim().is_empty() {
                     "Question"
                 } else {
                     question.header.as_str()
                 };
-                let font = egui::FontId::proportional(11.5);
+                let font = theme::semibold(ui.ctx(), 13.0);
                 let fitted = widgets::ellipsize(ui, title, &font, ui.available_width());
-                ui.label(RichText::new(fitted).font(font).strong().color(colors.info))
+                ui.label(RichText::new(fitted).font(font).color(colors.text))
                     .on_hover_text(title);
             });
         });
@@ -177,6 +181,7 @@ fn typed_answer(
         let response = ui.add(
             egui::TextEdit::singleline(form.typed_mut())
                 .id(base.with(("typed", step)))
+                .background_color(theme::palette(ui.visuals()).bg)
                 .hint_text(hint)
                 .password(question.typed == TypedAnswer::Secret)
                 .desired_width(f32::INFINITY),

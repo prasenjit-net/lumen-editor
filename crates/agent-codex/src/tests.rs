@@ -11,7 +11,7 @@ use lumen_agent_core::{
         ConfigRevision, InputBlock, OperationOutcome, OperationOutput, QuestionAnswer,
         QuestionReply, Request,
     },
-    event::{AgentEvent, TurnOutcome},
+    event::{AgentEvent, ProposedEditKind, TurnOutcome},
     launcher::LaunchError,
     model::{ItemKind, SessionModel, TurnState},
     testing::{FakeChildHandle, FakeLauncher, Responder, contract},
@@ -538,6 +538,57 @@ fn an_approval_round_trip_answers_the_server_request_once_and_goes_stale_after()
         again,
         OperationOutcome::Failed(AgentError::Stale { .. })
     ));
+}
+
+/// A declined edit of two files, as codex-cli 0.168.0 sent it: the request
+/// names the file change by its item id and does not repeat the patch.
+#[test]
+fn a_file_change_approval_carries_the_patch_of_the_item_it_names() {
+    let mut frames = include_str!("fixtures/file-approval.jsonl")
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(&line.replace("THREAD", THREAD)).unwrap());
+    let started = frames.next().unwrap();
+    let request = frames.next().unwrap();
+    let completed = frames.next().unwrap();
+    let mut rig = Rig::new();
+    rig.create(1);
+    rig.start(1, "edit two files");
+    rig.notify(
+        "turn/started",
+        json!({"threadId": THREAD, "turn": {"id": "turn-1"}}),
+    );
+    rig.notify("item/started", started["params"].clone());
+    let method = request["method"].as_str().unwrap();
+    rig.server_request(0, method, request["params"].clone());
+    let edits = |events: &[EventEnvelope]| {
+        events
+            .iter()
+            .find_map(|e| match &e.event {
+                AgentEvent::ApprovalRequested(r) => Some(r.edits.clone()),
+                _ => None,
+            })
+            .expect("a request was raised")
+    };
+    let asked = edits(&rig.poll());
+    let seen: Vec<_> = asked
+        .iter()
+        .map(|e| (e.path.to_str().unwrap(), &e.kind, e.diff.as_str()))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            ("/w/extra.txt", &ProposedEditKind::Create, "@@\n+hi"),
+            (
+                "/w/note.txt",
+                &ProposedEditKind::Modify,
+                "@@ -1,3 +1,3 @@\n one\n-two\n+TWO\n three\n"
+            ),
+        ]
+    );
+    // Once the item is over, or for one never seen, there is no patch to show.
+    rig.notify("item/completed", completed["params"].clone());
+    rig.server_request(1, method, request["params"].clone());
+    assert!(edits(&rig.poll()).is_empty());
 }
 
 #[test]

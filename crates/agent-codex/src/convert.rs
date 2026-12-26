@@ -10,8 +10,9 @@ use lumen_agent_core::{
         InputBlock, SessionConfig, SessionSummary,
     },
     event::{
-        AgentEvent, ApprovalChoice, ApprovalRequest, FileChange, FileChangeKind, Question,
-        QuestionOption, QuestionRequest, RiskLevel, TurnOutcome, TypedAnswer, Usage,
+        AgentEvent, ApprovalChoice, ApprovalRequest, FileChange, FileChangeKind, ProposedEdit,
+        ProposedEditKind, Question, QuestionOption, QuestionRequest, RiskLevel, TurnOutcome,
+        TypedAnswer, Usage, combined_patch, replacement_hunk,
     },
     model::{
         ItemKind, MessagePhase, PlanEntry, PlanStatus, ToolCall, ToolKind, ToolStatus,
@@ -111,14 +112,7 @@ pub fn tool_call(item: &Value) -> Option<ToolCall> {
                 .flatten()
                 .filter_map(|change| text(change, "path").map(PathBuf::from))
                 .collect();
-            let patch: Vec<&str> = changes
-                .into_iter()
-                .flatten()
-                .filter_map(|change| text(change, "diff"))
-                .collect();
-            if !patch.is_empty() {
-                call.patch = Some(patch.join("\n"));
-            }
+            call.patch = combined_patch(&proposed_edits(item));
             Some(call)
         }
         "mcpToolCall" | "dynamicToolCall" => {
@@ -135,6 +129,43 @@ pub fn tool_call(item: &Value) -> Option<ToolCall> {
         )),
         _ => None,
     }
+}
+
+/// The files a `fileChange` item changes. For a new or deleted file Codex sends
+/// the file's text as it is, and hunks for any other; both become hunks here.
+pub fn proposed_edits(item: &Value) -> Vec<ProposedEdit> {
+    item.get("changes")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|change| {
+            let diff = text(change, "diff").unwrap_or_default();
+            let moved = change
+                .get("kind")
+                .and_then(|kind| kind.get("move_path"))
+                .and_then(Value::as_str);
+            let (kind, diff) = match (change_kind(change), moved) {
+                (FileChangeKind::Created, _) => {
+                    (ProposedEditKind::Create, replacement_hunk("", diff))
+                }
+                (FileChangeKind::Deleted, _) => {
+                    (ProposedEditKind::Delete, replacement_hunk(diff, ""))
+                }
+                (FileChangeKind::Modified, None) => (ProposedEditKind::Modify, diff.to_string()),
+                (FileChangeKind::Modified, Some(to)) => {
+                    // Codex repeats the new path after the hunks.
+                    let told = format!("\n\nMoved to: {to}");
+                    let hunks = diff.strip_suffix(told.as_str()).unwrap_or(diff);
+                    (ProposedEditKind::MoveTo(to.into()), hunks.to_string())
+                }
+            };
+            Some(ProposedEdit {
+                path: PathBuf::from(text(change, "path")?),
+                kind,
+                diff,
+            })
+        })
+        .collect()
 }
 
 /// File changes a completed `fileChange` item reports.
@@ -792,9 +823,12 @@ pub fn is_approval_method(method: &str) -> bool {
     )
 }
 
+/// `edits` is what the file change named by the request's `itemId` would do;
+/// the request itself does not repeat it.
 pub fn approval_request(
     method: &str,
     params: &Value,
+    edits: Vec<ProposedEdit>,
     token: RequestToken,
 ) -> Option<ApprovalRequest> {
     match method {
@@ -806,6 +840,7 @@ pub fn approval_request(
             command: text(params, "command").map(str::to_string),
             paths: text(params, "cwd").map(PathBuf::from).into_iter().collect(),
             choices: approval_choices(true),
+            edits: Vec::new(),
             plan: None,
         }),
         "item/fileChange/requestApproval" => Some(ApprovalRequest {
@@ -817,6 +852,7 @@ pub fn approval_request(
                 .into_iter()
                 .collect(),
             choices: approval_choices(true),
+            edits,
             plan: None,
         }),
         _ => None,
@@ -946,7 +982,7 @@ mod tests {
     #[test]
     fn file_changes_are_reported_only_when_applied_and_carry_patches() {
         let item = json!({"type":"fileChange","id":"fc1","status":"completed",
-            "changes":[{"path":"a.rs","kind":{"type":"add"},"diff":"+x"},{"path":"b.rs","kind":{"type":"update"},"diff":"@@"},{"path":"c.rs","kind":{"type":"delete"},"diff":""}]});
+            "changes":[{"path":"a.rs","kind":{"type":"add"},"diff":"x"},{"path":"b.rs","kind":{"type":"update"},"diff":"@@ -1 +1 @@\n-a\n+b\n"},{"path":"c.rs","kind":{"type":"delete"},"diff":""}]});
         let call = tool_call(&item).unwrap();
         assert_eq!(
             call.locations,
@@ -956,7 +992,13 @@ mod tests {
                 PathBuf::from("c.rs")
             ]
         );
-        assert_eq!(call.patch.as_deref(), Some("+x\n@@\n"));
+        assert_eq!(
+            call.patch.as_deref(),
+            Some(
+                "diff --git a/a.rs b/a.rs\n--- /dev/null\n+++ b/a.rs\n@@\n+x\n\
+                 diff --git a/b.rs b/b.rs\n--- a/b.rs\n+++ b/b.rs\n@@ -1 +1 @@\n-a\n+b"
+            )
+        );
         let events = item_completed(&item);
         let Some(AgentEvent::FileChangesReported(changes)) = events.last() else {
             panic!("{events:?}")
@@ -1176,10 +1218,45 @@ mod tests {
     }
 
     #[test]
+    fn proposed_edits_keep_every_file_and_turn_whole_files_into_hunks() {
+        let edits = proposed_edits(&json!({"changes": [
+            {"path": "new.sql", "kind": {"type": "add"}, "diff": "-- a comment\n"},
+            {"path": "empty.txt", "kind": {"type": "add"}, "diff": ""},
+            {"path": "old.rs", "kind": {"type": "delete"}, "diff": "gone\n"},
+            {"path": "a.rs", "kind": {"type": "update", "move_path": "b.rs"},
+             "diff": "@@ -1 +1 @@\n-a\n+b\n\n\nMoved to: b.rs"},
+            {"path": "c.rs", "kind": {"type": "update", "move_path": "d.rs"}, "diff": "\n\nMoved to: d.rs"},
+        ]}));
+        let seen: Vec<_> = edits
+            .iter()
+            .map(|e| (e.path.to_str().unwrap(), e.kind.clone(), e.diff.as_str()))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("new.sql", ProposedEditKind::Create, "@@\n+-- a comment"),
+                ("empty.txt", ProposedEditKind::Create, ""),
+                ("old.rs", ProposedEditKind::Delete, "@@\n-gone"),
+                (
+                    "a.rs",
+                    ProposedEditKind::MoveTo("b.rs".into()),
+                    "@@ -1 +1 @@\n-a\n+b\n"
+                ),
+                ("c.rs", ProposedEditKind::MoveTo("d.rs".into()), ""),
+            ]
+        );
+    }
+
+    #[test]
     fn command_and_file_approvals_offer_scoped_choices_and_unknown_methods_are_not_approvals() {
         let params = json!({"reason":"Allow creating note.txt in the workspace? The filesystem is currently read-only.","command":"/bin/zsh -lc \"printf 'hi' > note.txt\"","cwd":"/w"});
-        let request =
-            approval_request("item/commandExecution/requestApproval", &params, token()).unwrap();
+        let request = approval_request(
+            "item/commandExecution/requestApproval",
+            &params,
+            vec![],
+            token(),
+        )
+        .unwrap();
         assert!(request.summary.starts_with("Allow creating note.txt"));
         assert_eq!(
             request.command.as_deref(),
@@ -1193,12 +1270,19 @@ mod tests {
         let file = approval_request(
             "item/fileChange/requestApproval",
             &json!({"reason":"edit","grantRoot":"/w"}),
+            vec![],
             token(),
         )
         .unwrap();
         assert!(file.command.is_none() && file.paths == vec![PathBuf::from("/w")]);
         assert!(
-            approval_request("item/permissions/requestApproval", &json!({}), token()).is_none()
+            approval_request(
+                "item/permissions/requestApproval",
+                &json!({}),
+                vec![],
+                token()
+            )
+            .is_none()
         );
         assert!(
             is_approval_method("item/fileChange/requestApproval")

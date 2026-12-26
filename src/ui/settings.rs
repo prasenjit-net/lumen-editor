@@ -216,6 +216,7 @@ fn toolbar(ui: &mut egui::Ui, state: &mut SettingsState, wide: bool) {
     }
     if !wide {
         egui::ComboBox::from_id_salt("settings_category")
+            .icon(crate::ui::widgets::combo_arrow)
             .selected_text(category_label(&state.category))
             .show_ui(ui, |ui| {
                 for category in categories() {
@@ -264,8 +265,10 @@ fn results(
                     ui.add_space(8.0);
                     ui.label(
                         RichText::new(category)
-                            .strong()
-                            .size(crate::ui::theme::SECTION_HEADING_SIZE)
+                            .font(crate::ui::theme::semibold(
+                                ui.ctx(),
+                                crate::ui::theme::SECTION_HEADING_SIZE,
+                            ))
                             .color(colors.text),
                     );
                     if category == "Language" {
@@ -425,7 +428,9 @@ fn setting_row(ui: &mut egui::Ui, state: &mut SettingsState, setting: &Setting) 
         // other control gets the name above it.
         ui.horizontal_wrapped(|ui| {
             if !matches!(setting.control, Control::Bool) {
-                ui.label(RichText::new(setting.name).strong());
+                ui.label(
+                    RichText::new(setting.name).font(crate::ui::theme::medium(ui.ctx(), 13.0)),
+                );
             }
             let theme = setting.id == "workbench.theme";
             if !theme && let Some(when) = control(ui, setting, &mut value) {
@@ -537,6 +542,7 @@ fn control(ui: &mut egui::Ui, setting: &Setting, value: &mut Value) -> Option<Sa
             }
             let before = value.clone();
             egui::ComboBox::from_id_salt("value")
+                .icon(crate::ui::widgets::combo_arrow)
                 .selected_text(value.as_str())
                 .show_ui(ui, |ui| {
                     for choice in choices {

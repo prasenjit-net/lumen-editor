@@ -1151,7 +1151,8 @@ impl Workbench<'_> {
             let (response, _) =
                 egui::containers::menu::MenuButton::from_button(drop).ui(ui, |ui| {
                     ui.set_min_width(200.0);
-                    ui.checkbox(
+                    super::widgets::checkbox(
+                        ui,
                         &mut self.view.source_control.amend_commit,
                         "Amend Last Commit",
                     )
@@ -1342,8 +1343,7 @@ impl Workbench<'_> {
                 match &dialog.action {
                     HistoryAction::Merge { no_ff, .. } => {
                         let mut value = *no_ff;
-                        if ui
-                            .checkbox(&mut value, "Always create a merge commit")
+                        if super::widgets::checkbox(ui, &mut value, "Always create a merge commit")
                             .changed()
                         {
                             actions.push(Command::SetHistoryOption(HistoryOption::NoFastForward(
@@ -1369,9 +1369,12 @@ impl Workbench<'_> {
                             }
                         });
                         let mut value = *backup;
-                        if ui
-                            .checkbox(&mut value, "Keep the current tip on a backup branch")
-                            .changed()
+                        if super::widgets::checkbox(
+                            ui,
+                            &mut value,
+                            "Keep the current tip on a backup branch",
+                        )
+                        .changed()
                         {
                             actions.push(Command::SetHistoryOption(HistoryOption::Backup(value)));
                         }
@@ -1652,8 +1655,13 @@ impl Workbench<'_> {
                         actions.push(Command::CreateStash);
                     }
                 });
-                ui.checkbox(&mut dialog.include_untracked, "Include untracked files");
-                ui.checkbox(
+                super::widgets::checkbox(
+                    ui,
+                    &mut dialog.include_untracked,
+                    "Include untracked files",
+                );
+                super::widgets::checkbox(
+                    ui,
                     &mut dialog.restore_index,
                     "Restore staged state when applying",
                 );

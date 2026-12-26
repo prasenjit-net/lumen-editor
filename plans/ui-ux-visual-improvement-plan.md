@@ -13,7 +13,7 @@ Prioritize readable controls and dependable geometry, followed by clearer inform
 
 ### Evidence and limits
 
-- Visually inspected the checked-in [workbench](../assets/screenshots/workbench.jpg), [Settings](../assets/screenshots/settings.jpg), and [Terminal](../assets/screenshots/terminal.jpg) screenshots. These show the established appearance, not a verified rendering of the current commit. For example, the current title strip has task/panel controls, and current agent/task surfaces are not represented there.
+- Visually inspected the checked-in [workbench](../assets/screenshots/workbench.jpg), [Settings](../assets/screenshots/settings.jpg), and Terminal screenshots. These show the established appearance, not a verified rendering of the current commit. For example, the current title strip has task/panel controls, and current agent/task surfaces are not represented there.
 - Reviewed the UI module inventory, shared theme/widgets, and presentation paths for the major surfaces listed below. Inspected relevant editor-surface drawing, font setup, and existing layout tests. Recommendations cite source files and functions so they can be checked against implementation.
 - Checked the earlier [UI enhancement review](ui-enhancement-review.md) as historical context. Its feature-completion assessments are not used as current evidence. Palette navigation, themes, tabs/splits, tasks, Git UI, and native agent chats already exist in the current source.
 - No Lumen window was available in the running-app inventory. This review did not launch an app, alter user settings, or exercise native interactions. Light/high-contrast appearance, resize behavior, and keyboard/screen-reader behavior still need live validation.

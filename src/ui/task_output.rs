@@ -64,6 +64,7 @@ impl Workbench<'_> {
             .get(run_id)
             .map(|run| (run.is_active(), run.has_output()))
             .unwrap_or_default();
+        let can_ask = self.view.can_ask_agent();
         let style = self.terminal_style(ctx);
         let focus_request = std::mem::take(&mut self.view.task_runs.focus_canvas);
         let now = Instant::now();
@@ -188,11 +189,21 @@ impl Workbench<'_> {
                                 .size(crate::ui::theme::META_SIZE)
                                 .color(color),
                         );
-                        ui.label(
-                            RichText::new(run.command_line.clone())
-                                .size(crate::ui::theme::META_SIZE)
-                                .color(colors.muted),
-                        );
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.add_space(8.0);
+                            if can_ask && run.failed() && super::widgets::ask_to_fix_button(ui) {
+                                commands.push(Command::AskToFix(run_id));
+                            }
+                            ui.with_layout(
+                                egui::Layout::left_to_right(egui::Align::Center),
+                                |ui| {
+                                    let text = RichText::new(run.command_line.clone())
+                                        .size(crate::ui::theme::META_SIZE)
+                                        .color(colors.muted);
+                                    ui.add(egui::Label::new(text).truncate());
+                                },
+                            );
+                        });
                     });
                     egui::Frame::default()
                         .fill(colors.bg)

@@ -185,7 +185,7 @@ fn chip_style(colors: &theme::Palette, kind: RefKind) -> ChipStyle {
         RefKind::Head => ChipStyle {
             fill: Some(colors.accent),
             stroke: colors.accent,
-            text: Color32::WHITE,
+            text: colors.on_accent,
         },
         RefKind::Local => ChipStyle {
             fill: None,
@@ -347,6 +347,7 @@ fn toolbar(ui: &mut egui::Ui, dialog: &mut HistoryDialog, actions: &mut Vec<Comm
                 let combo_width = (ui.available_width() * 0.3).clamp(90.0, 180.0);
                 let current = dialog.filter_ref.clone().unwrap_or_else(|| "HEAD".into());
                 egui::ComboBox::from_id_salt("git_history_ref")
+                    .icon(crate::ui::widgets::combo_arrow)
                     .selected_text(format!("{} {current}", icon::GIT_BRANCH))
                     .width(combo_width)
                     .show_ui(ui, |ui| {
@@ -783,7 +784,12 @@ fn details(
         .id_salt("git_history_details")
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            ui.add(egui::Label::new(RichText::new(&commit.subject).strong().size(14.0)).wrap());
+            ui.add(
+                egui::Label::new(
+                    RichText::new(&commit.subject).font(crate::ui::theme::semibold(ui.ctx(), 14.0)),
+                )
+                .wrap(),
+            );
             ui.add_space(2.0);
             ui.label(
                 RichText::new(format!(

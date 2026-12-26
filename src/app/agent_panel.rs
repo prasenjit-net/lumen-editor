@@ -3,9 +3,9 @@
 //! only: sessions live in the hub, so nothing here owns or ends one. Drafts and
 //! attachments are kept per session so they outlive tab, history and panel switches.
 use super::chat_attachments::{Attachment, AttachmentError, MAX_ATTACHMENTS};
-use crate::model::{agent_scheduler::Ticket, question_form::QuestionForm};
-use lumen_agent_core::{ProviderId, QuestionRequest, RequestToken, SessionId};
-use std::collections::HashMap;
+use crate::model::{agent_scheduler::Ticket, edit_review::EditReview, question_form::QuestionForm};
+use lumen_agent_core::{ApprovalRequest, ProviderId, QuestionRequest, RequestToken, SessionId};
+use std::{collections::HashMap, rc::Rc};
 
 /// A starting prompt offered in an empty chat.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -186,6 +186,8 @@ pub(crate) struct AgentPanel {
     queue_edit: Option<QueueEdit>,
     /// Answers being chosen for the agents' questions, by request.
     question_forms: HashMap<RequestToken, QuestionForm>,
+    /// What the edits asked about would change, by request.
+    edit_reviews: HashMap<RequestToken, Rc<EditReview>>,
     /// Feedback being written on proposed plans, by request.
     plan_notes: HashMap<RequestToken, String>,
 }
@@ -207,6 +209,7 @@ impl Default for AgentPanel {
             history_query: String::new(),
             queue_edit: None,
             question_forms: HashMap::new(),
+            edit_reviews: HashMap::new(),
             plan_notes: HashMap::new(),
         }
     }
@@ -220,6 +223,19 @@ impl AgentPanel {
             .or_insert_with(|| QuestionForm::new(&request.questions))
     }
 
+    /// What `request` would change in files, read once; `None` when it is not
+    /// about files or the agent did not say.
+    pub(crate) fn edit_review(&mut self, request: &ApprovalRequest) -> Option<Rc<EditReview>> {
+        if request.edits.is_empty() {
+            return None;
+        }
+        let review = self
+            .edit_reviews
+            .entry(request.token.clone())
+            .or_insert_with(|| Rc::new(EditReview::new(&request.edits)));
+        Some(review.clone())
+    }
+
     /// The feedback being written on the plan of `token`.
     pub(crate) fn plan_note(&mut self, token: &RequestToken) -> &mut String {
         self.plan_notes.entry(token.clone()).or_default()
@@ -231,6 +247,7 @@ impl AgentPanel {
         let keep = |token: &RequestToken| token.session != session || waiting.contains(token);
         self.question_forms.retain(|token, _| keep(token));
         self.plan_notes.retain(|token, _| keep(token));
+        self.edit_reviews.retain(|token, _| keep(token));
     }
 
     /// Record whether the provider's program was found (`None`) or not (`Some(name)`).

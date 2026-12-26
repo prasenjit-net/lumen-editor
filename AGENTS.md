@@ -114,6 +114,14 @@ look. Preserve existing functionality unless a task explicitly changes it.
   Undo goes through `app/undo.rs`: keep what is needed before the action, offer it
   only when safe, check again when pressed, and change nothing on refusal. Trash
   restore must return exactly the item that was moved (`services/trash.rs`).
+- An approval card shows what the provider sent and nothing guessed: edits come from
+  `ApprovalRequest::edits`, and an unreadable one falls back to the plain card. Keep
+  the provider's choices and scopes, answer the exact request token shown, and never
+  say "not applied" about an edit that was made. Record a real session before relying
+  on how a provider links events. "Ask to fix" fills the message box, never sends.
+- A dialog has the color fields normally have; `Dialog` gives them a darker well.
+  Use `widgets::checkbox()` and `combo_arrow()` rather than egui's own, and
+  `theme::semibold()` rather than `.strong()`, which only changes color.
 - Changes lists a file once; its checkbox is the index, never a second selection.
   A failed Git command must not clear the commit message.
 - The bottom slot shows one view: open one through `show_*`, which calls

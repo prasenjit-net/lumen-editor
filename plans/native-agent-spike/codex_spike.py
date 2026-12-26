@@ -2,7 +2,7 @@
 """Phase 1 spike: drive `codex app-server` over stdio (no Node adapter).
 
 Usage: codex_spike.py <scenario> <workspace> <transcript.jsonl>
-Scenarios: hello | list | two-threads | interrupt
+Scenarios: hello | list | two-threads | approval | file-approval | resume | interrupt
 Everything sent/received is written as JSON lines {dir, t, msg}; e-mail addresses
 are redacted. Uses the machine's existing Codex login; prompts are tiny and
 read-only. This is a research tool, not product code.
@@ -145,6 +145,18 @@ elif scenario == "approval":
         send({"id": msg["id"], "result": {"decision": decision}})
     tid, _ = start_thread()
     run_turn(tid, "Create a file named note.txt containing the word hi. Use a shell command or a patch; do not just describe it.",
+             on_server_request=answer)
+    print("server requests:", asked)
+elif scenario == "file-approval":
+    # As above, through the patch tool: the request names the file change by itemId. We decline.
+    asked = []
+    def answer(msg):
+        asked.append(msg["method"])
+        send({"id": msg["id"], "result": {"decision": "decline"}})
+    tid, _ = start_thread()
+    run_turn(tid, "Use the apply_patch tool once, not a shell command, to edit note.txt, whose three lines "
+                  "are: one, two, three. Replace the second line with TWO, and in the same patch add extra.txt "
+                  "containing hi. If it is declined, stop.",
              on_server_request=answer)
     print("server requests:", asked)
 elif scenario == "resume":

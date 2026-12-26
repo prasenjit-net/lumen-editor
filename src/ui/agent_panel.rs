@@ -6,7 +6,7 @@ use super::{
     chat::{provider_color, status_text},
     chat_controls::ChatControls,
     theme,
-    widgets::{HeaderAction, PanelTab, pane, tabbed_panel_header},
+    widgets::{HeaderAction, PanelTab, TabMark, pane, tabbed_panel_header},
 };
 use crate::{
     app::{
@@ -86,15 +86,17 @@ impl Workbench<'_> {
                             record.workspace.display()
                         );
                         let indicator = match status {
-                            SessionStatus::NeedsAttention => (icon::WARNING, colors.warning),
-                            SessionStatus::Failed(_) => (icon::ERROR, colors.error),
-                            SessionStatus::Working => (icon::REFRESH, colors.info),
-                            SessionStatus::Waiting(_) => (icon::HISTORY, colors.muted),
-                            SessionStatus::Idle => ("", colors.muted),
+                            SessionStatus::NeedsAttention => TabMark::Lamp,
+                            SessionStatus::Failed(_) => TabMark::Glyph(icon::ERROR, colors.error),
+                            SessionStatus::Working => TabMark::Spinner,
+                            SessionStatus::Waiting(_) => {
+                                TabMark::Glyph(icon::HISTORY, colors.muted)
+                            }
+                            SessionStatus::Idle => TabMark::Nothing,
                         };
                         (indicator, tooltip)
                     })
-                    .unwrap_or_else(|| (("", colors.muted), "No active chats".into()))
+                    .unwrap_or_else(|| (TabMark::Nothing, "No active chats".into()))
             })
             .collect();
         let width_range = panel_width_range(ctx.content_rect().width());
@@ -275,8 +277,7 @@ impl Workbench<'_> {
                             ui.add_space(4.0);
                             ui.label(
                                 RichText::new(group.label())
-                                    .size(10.0)
-                                    .strong()
+                                    .font(theme::semibold(ui.ctx(), 11.0))
                                     .color(colors.muted),
                             );
                             continue;
@@ -322,7 +323,7 @@ impl Workbench<'_> {
                         );
                         let status_color = match &status {
                             SessionStatus::Failed(_) => colors.error,
-                            SessionStatus::NeedsAttention => colors.warning,
+                            SessionStatus::NeedsAttention => colors.lamp_text,
                             SessionStatus::Working => colors.info,
                             _ => colors.muted,
                         };
