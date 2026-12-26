@@ -1,6 +1,6 @@
 # Pending development activities
 
-Updated: 2026-10-12.
+Updated: 2026-12-26.
 Baseline: `071a7d2`; the shared editor is the default. The legacy backend remains
 available with `cargo run --no-default-features` and the separate legacy bundle.
 Default promotion was requested explicitly; it did **not** mark native acceptance
@@ -28,6 +28,18 @@ native-rendered screenshots do not validate this final renderer/controller.
 
 Status: compilation passes; live testing remains pending by user direction.
 Do not describe Windows runtime as validated while this item remains open.
+
+### P2 — Lumen identity follow-up
+
+The four phases of the [identity plan](lumen-identity-plan.md) are built. Left over:
+
+- [ ] Use the new top bar, window dragging and notices on real Windows and Linux
+  machines; they have only been compiled and tested headlessly there.
+- [ ] Read the workbench with VoiceOver and Narrator. Controls have names, but
+  nobody has listened to them.
+- [ ] Answer a real Codex file-change request in the app. The link between request and
+  edit is confirmed by a recorded session; the card has only been used with scripts.
+- [ ] Show Claude Code's `TodoWrite` as the plan card instead of a plain tool step.
 
 ### P2 — Broader editing and Unicode coverage
 

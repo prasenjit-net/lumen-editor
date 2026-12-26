@@ -2,9 +2,9 @@
 
 A native desktop code editor built with Rust and egui, with a compact workbench. Lumen brings file editing, project search, Git diffs, a terminal, language tools, and optional coding agents (Claude Code and Codex, run natively) into one local application.
 
-![Lumen on macOS showing colored Explorer file and folder icons, Rust syntax highlighting, breadcrumbs, and line numbers](assets/screenshots/workbench.jpg)
+![Lumen's Night theme: a changes list with checkboxes and a commit message box beside a side-by-side comparison of a Rust file](assets/screenshots/workbench.jpg)
 
-*Lumen 0.2.1 on macOS, captured from the current source on October 19, 2026 using the dark theme. Light, high-contrast, and system appearance are also available.*
+*The Night theme. Day and High contrast are also available, or Lumen can follow the system.*
 
 Lumen is under active development. The default editor uses a shared Rust editing core and cosmic-text/Swash shaping. Native IME, screen-reader behavior, and Windows runtime acceptance still have open validation work; see [known limitations](#known-limitations).
 
@@ -40,7 +40,7 @@ Lumen is under active development. The default editor uses a shared Rust editing
 | Git | Status badges, staged/working diffs, staging, hunk staging, commits, amend, confirmed discard with Undo, side-by-side and inline comparisons, push and fast-forward pull |
 | Terminal | Integrated PTY shell with terminal emulation and configurable typography/colors |
 | Tasks | Project and personal tasks in `tasks.toml`: guided editor, `cargo test` results as squares, dependency groups, terminal or captured output tabs, background services, inputs |
-| Coding agents | Codex and Claude Code provider tabs with searchable grouped history, activity indicators, permission navigation, queue editing, diff previews, grouped tool activity, conversation navigation, per-session settings and cached transcripts |
+| Coding agents | Codex and Claude Code provider tabs with searchable grouped history, activity indicators, permission navigation, edits shown for review before they are made, queue editing, diff previews, grouped tool activity, conversation navigation, per-session settings and cached transcripts |
 | Settings | Searchable User/Project configuration, sparse TOML overrides, themes and editor/terminal preferences |
 | File safety | Dirty-buffer prompts, optional Auto Save, recovery snapshots, external-change detection, staged file writes |
 
@@ -265,8 +265,6 @@ The visible panel refreshes to detect external Git changes. Reopen a comparison 
 
 ## Terminal and output
 
-![Lumen’s integrated terminal running Cargo and Rust version commands below the Rust editor](assets/screenshots/terminal.jpg)
-
 Toggle the terminal with **Ctrl+`** on every platform or use the Terminal menu/activity button. It starts in the workspace directory, or the home directory when no folder is open. The native PTY uses `SHELL` on Unix (falling back to `/bin/sh`) and PowerShell on Windows (`pwsh.exe`, then `powershell.exe`). If PowerShell does not work, set **Terminal → Windows Shell** to `cmd` to use `COMSPEC`/`cmd.exe` instead; the choice applies to terminals opened afterwards. Tasks keep their own shell lookup.
 
 The terminal uses an Alacritty-based emulation core. Settings control its font family, font size, line height, cursor style/blink, ANSI palette, auto-scroll, and panel divider. Input while the terminal owns focus goes to the shell rather than document editing.
@@ -322,6 +320,8 @@ on_failure = "fail_fast"        # or "continue"
 - **Stopping:** Stop asks the task and everything it started to stop, then kills them after a short grace period. Closing a running tab, changing folder and quitting ask first.
 - **Groups:** tasks with `depends_on` run as a group with its own summary tab. The whole graph is validated and resolved before anything starts, shared prerequisites run once, and at most four processes run at a time. Background services keep the group open until you stop it.
 - **Problems:** `problem_matcher = "cargo"` (also `gcc`, `go`, `tsc`) or a `[tasks.problem_matcher]` table with a regex using named groups `file`, `line`, `message` (optional `column`, `severity`) lists file:line problems from the output in the Problems panel. Clicking one opens the file at that position; a rerun replaces that task's problems only. Matching never decides whether a task succeeded.
+![A failed cargo test run: one square per test, the failing assertion with its line, and buttons to show it or ask an agent to fix it](assets/screenshots/tests.jpg)
+
 - **Tests:** the output of `cargo test` also fills the **Tests** tab: one square per test and each failure with its message; click one to open the line. The total grows as each test program starts. It is read from the text, so quiet output names only failures, and tests that print to an uncaptured shared output may be counted without a name. Other test tools keep the normal output.
 - **Templates and Run Task:** a new task can start from a template (Cargo build/test/clippy, npm script, blank). The command palette lists every defined task as **Run Task: …**, recently started ones first. Output can be copied or saved to a file (what Lumen retained, including any truncation notice).
 - **Secrets:** secret inputs are masked and never saved; Lumen does not show them in previews or its logs, but a program can still print what it receives, and a secret in command-line arguments is visible to other local processes. Prefer passing them through `env`.
@@ -332,11 +332,16 @@ Not implemented: clickable links inside the output text, multi-line custom match
 
 Open **Agent Sessions** with `Cmd/Ctrl+Shift+A`. Lumen talks directly to your installed `claude` (Claude Code) and `codex` command-line programs; both are optional and use the provider’s own CLI login, so you must install and sign in to them separately. Nothing is started until you create or resume a session.
 
+![An agent's edit waiting for review: the changed lines are shown above Allow once and Deny, and the top bar says Needs you](assets/screenshots/agents.jpg)
+
 ### Sessions and chats
 
 - The right-hand panel has **Codex** and **Claude Code** tabs. Each shows its current chat; **History** lists that provider’s previous chats in the open folder, and **+** starts a new chat.
 - Tabs show background activity across folders: approval needed, failed, working, or waiting, in that priority order. Hover for the session title, folder, and status. Lumen queues turns and serializes workspace writes so two agents do not edit at the same time.
-- Messages are labelled by speaker. Tool calls appear as compact rows, and permission requests appear as cards you approve or reject inline. A pinned approval count and **Review** action let you find requests while reading older messages; Review only navigates, leaving decisions with the full request details. A working indicator shows while a turn runs, and you can cancel it.
+- Messages are labelled by speaker. Tool calls appear as compact rows, and permission requests appear as cards you approve or reject inline, with the choices the provider offers. A yellow edge means the agent is waiting for you. A pinned approval count and **Review** action let you find requests while reading older messages; Review only navigates, leaving decisions with the full request details. A working indicator shows while a turn runs, and you can cancel it.
+- **Edit review:** a request to change files lists each file with its added and removed lines before you answer. Claude Code's come from the tool call and Codex's from the file change the request names. A whole-file write says that the text it replaces is not shown. When the provider sends no readable change, the card shows the request without one.
+- The top bar shows **Needs you**, **Working** or **Agents** and opens the chat that is waiting. A chat you are not looking at also announces itself with a notice.
+- **Ask to fix**, on a failed task or test run, writes the failure into the message box of your current chat, below anything you had typed. Read it and send it yourself; it can contain what the program printed.
 - When an agent asks you questions (Claude Code's `AskUserQuestion`, Codex's user-input requests), they appear one at a time in a card above the message box: choose an option (click, or 1–9 and the arrow keys while the card has focus), type your own answer where the agent accepts one, and use **Next**/**Submit** (Cmd/Ctrl+Enter). **Skip** (Esc) lets the agent carry on without your answers.
 - When Claude Code finishes planning (`ExitPlanMode`), the plan appears in a card above the message box so you can read it before approving: **Approve and accept edits**, **Approve** (Claude asks before each edit), or **Keep planning**, which sends any feedback you write. Approving takes the session out of plan mode, and the session's permission setting follows the mode Claude Code switches to. **Open** shows the saved plan file; the approved plan stays readable in the conversation.
 - Conversations are cached on disk, so a reopened chat keeps its transcript. If a provider forgets a session (for example after its agent restarts), Lumen re-attaches it. Idle sessions release their process, and quitting stops agents gracefully, waiting a few seconds before closing.
@@ -356,7 +361,7 @@ Native integration is newer and still being completed. See the [gap review](plan
 
 ## Settings
 
-![Lumen Settings showing searchable User and Project scopes and editor options](assets/screenshots/settings.jpg)
+![Settings in the Day theme, with search, User and Project scopes, categories and switches](assets/screenshots/settings.jpg)
 
 Open Settings with `Cmd/Ctrl+,`, the gear, the native menu, or the command palette. Search names, descriptions, or IDs; filters include `@modified`, `@pending`, and `@id:editor.font_size`.
 
@@ -516,4 +521,4 @@ Maintainers can manually run the Release workflow from the default branch and ch
 
 The interface font is [Instrument Sans](https://github.com/Instrument/instrument-sans), and [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) is available for code; both are bundled under the SIL Open Font License (`assets/fonts/`). Lumen’s toolbar icons are its own (`assets/lumen-icons.ttf`, generated by `tools/gen_icons.py`). Explorer file and folder icons come from a subset of the [Nerd Fonts](https://github.com/ryanoasis/nerd-fonts) Symbols font (`assets/file-icons.ttf`, built by `tools/subset_file_icons.py`), which packages the MIT-licensed Seti-UI, Devicons and Material Design icon sets; its license is in `assets/NERD-FONTS-LICENSE.txt`. Package metadata currently labels Lumen as proprietary; do not infer an open-source license from the repository’s availability.
 
-The screenshots in this README are real macOS captures of the current release build, refreshed on October 19, 2026 and stored in [assets/screenshots](assets/screenshots). They predate the current look, which has a top bar and a view switcher in place of the activity bar. They show the workbench with colored Explorer icons, the integrated terminal, and searchable Settings using the dark theme. Native chrome and fonts vary by platform.
+The screenshots in this README are macOS captures of a development build, refreshed on December 26, 2026 and stored in [assets/screenshots](assets/screenshots). Lumen draws them itself (`LUMEN_CAPTURE`), so the window buttons are missing, and the agent in one of them is a scripted stand-in rather than a real reply. Native chrome and fonts vary by platform.
