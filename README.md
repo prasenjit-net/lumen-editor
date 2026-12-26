@@ -1,6 +1,6 @@
 # Lumen
 
-A native desktop code editor built with Rust and egui, inspired by VS Code’s compact workbench. Lumen brings file editing, project search, Git diffs, a terminal, language tools, and optional coding agents (Claude Code and Codex, run natively) into one local application.
+A native desktop code editor built with Rust and egui, with a compact workbench. Lumen brings file editing, project search, Git diffs, a terminal, language tools, and optional coding agents (Claude Code and Codex, run natively) into one local application.
 
 ![Lumen on macOS showing colored Explorer file and folder icons, Rust syntax highlighting, breadcrumbs, and line numbers](assets/screenshots/workbench.jpg)
 
@@ -44,7 +44,7 @@ Lumen is under active development. The default editor uses a shared Rust editing
 | Settings | Searchable User/Project configuration, sparse TOML overrides, themes and editor/terminal preferences |
 | File safety | Dirty-buffer prompts, optional Auto Save, recovery snapshots, external-change detection, staged file writes |
 
-The Run and Debug activity lists and runs tasks; it is not a debugger. The Extensions activity icon is present, but does not imply VS Code extension compatibility.
+The Tasks view lists and runs tasks; it is not a debugger. VS Code extensions are not supported.
 
 ## Build and run
 
@@ -76,7 +76,7 @@ open target/Lumen.app
 
 The helper builds the binary before packaging it. Add `--offline` when all dependencies are already downloaded. `CARGO_TARGET_DIR` is respected.
 
-Lumen uses the real macOS traffic-light controls and desktop menu bar, with a themed title strip. Shortcuts use Command where appropriate.
+Lumen uses the real macOS traffic-light controls and desktop menu bar, centred in Lumen’s top bar. Shortcuts use Command where appropriate.
 
 ### Windows
 
@@ -155,7 +155,7 @@ Each launch creates its own window. Forwarding arguments to an existing window, 
 
 ## Workbench and file management
 
-Open a folder to populate Explorer, or open individual files without a workspace. Use the activity bar to switch panels, the command palette to discover actions, and breadcrumbs to navigate the current path. Editor tabs can be reordered and split into groups; each document retains its editing state.
+Open a folder to populate Explorer, or open individual files without a workspace. Use the row at the top of the sidebar to switch between Files, Search, Changes and Tasks, the command palette to discover actions, and breadcrumbs to navigate the current path. Editor tabs can be reordered and split into groups; each document retains its editing state.
 
 Files and folders get colored icons by exact name (`Cargo.toml`, `Dockerfile`, `.gitignore`), compound suffix (`.d.ts`, `.spec.ts`), then extension, with about 300 extensions and about 30 well-known folder names (`node_modules`, `src`, `tests`, `docs`, `target`...). Unknown types show a generic file icon.
 
@@ -234,7 +234,7 @@ Settings include `language.rust.enabled`, `language.go.enabled`, their `server_p
 
 ## Source control
 
-Open a folder inside a Git repository and select Source Control. Lumen shows status groups and Explorer badges, with Git work performed outside the UI thread.
+Open a folder inside a Git repository and select Changes. Lumen shows status groups and Explorer badges, with Git work performed outside the UI thread.
 
 - Lumen finds the repository containing the opened folder plus nested and sibling repositories (up to four levels deep, skipping `node_modules`, `target`, `vendor`, `dist`, `build` and hidden folders). When there are several, each is a collapsible section; click one to select it (the selected section shows the commit box and changes, and is marked by an accent bar and dot). Rows show the branch, ahead/behind, change count and a `worktree`, `submodule` or `nested` tag; an unreadable repository shows its own error row, and `draft` marks an unsent commit message. Staging, commits, push and pull act on the selected repository and each keeps its own commit draft. Explorer badges come from the repository that owns the file. Linked worktrees and submodules appear as their own entries; a submodule row in its parent jumps to the child, and staging it records only the child's commit.
 - The selected repository's row shows the branch, ahead/behind against the upstream (as of the last fetch; hover for details) and a `⋯` menu with Pull, Push, Fetch, Publish Branch, Switch or Create Branch…, Stash…, Tags…, Show History…, the operation controls below and Force Push with Lease…. Items that cannot run say why on hover. The panel header's own `⋯` holds Refresh and Rescan and Clone Repository…. A merge, rebase, cherry-pick or revert in progress shows a banner. Unmerged files appear under **Merge conflicts**; click one to edit it, and the row button stages it as resolved. While an operation is in progress, **Continue**, **Skip** (not for merges) and **Abort…** appear; Continue waits until every conflict is staged, Abort asks first, and none of them run while the repository has unsaved editor edits. Right-click a conflicted file to keep one side (labelled for rebases, where Git swaps the meaning) — this also resolves modify/delete and added-by-one-side conflicts. Merge-marker editing happens in the normal editor; a three-way conflict view is not built.
@@ -265,7 +265,7 @@ Output (`Cmd/Ctrl+Shift+U`) is a separate workbench log for startup, file, langu
 
 ## Tasks
 
-The **Run and Debug** activity is a task runner: it lists your tasks, runs them, and shows each run in its own tab beside TERMINAL and OUTPUT. It does not debug (no breakpoints or stepping).
+The **Tasks** view is a task runner: it lists your tasks, runs them, and shows each run in its own tab beside Terminal and Output. It does not debug (no breakpoints or stepping).
 
 Tasks live in TOML files: `<folder>/.lumen/tasks.toml` for the opened folder, and `~/.lumen/tasks.toml` for personal tasks. Create and edit them from the sidebar (**New Task**, double-click or **Edit** in the row menu) or open the file with **Tasks: Open … Tasks File (TOML)**. The form edits one task and keeps comments and unknown keys; saving refuses to overwrite a file that changed on disk.
 
@@ -501,6 +501,6 @@ The Windows cross-check requires the Rust target and a working MinGW C toolchain
 
 Maintainers can manually run the Release workflow from the default branch and choose `patch`, `minor`, or `major`. It updates Cargo/app metadata, validates platform builds, and only then publishes the version commit, tag, artifacts, and checksums. It does not force-push or replace existing releases.
 
-Lumen’s toolbar icons are its own (`assets/lumen-icons.ttf`, generated by `tools/gen_icons.py`). Explorer file and folder icons come from a subset of the [Nerd Fonts](https://github.com/ryanoasis/nerd-fonts) Symbols font (`assets/file-icons.ttf`, built by `tools/subset_file_icons.py`), which packages the MIT-licensed Seti-UI, Devicons and Material Design icon sets; its license is in `assets/NERD-FONTS-LICENSE.txt`. Package metadata currently labels Lumen as proprietary; do not infer an open-source license from the repository’s availability.
+The interface font is [Instrument Sans](https://github.com/Instrument/instrument-sans), and [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) is available for code; both are bundled under the SIL Open Font License (`assets/fonts/`). Lumen’s toolbar icons are its own (`assets/lumen-icons.ttf`, generated by `tools/gen_icons.py`). Explorer file and folder icons come from a subset of the [Nerd Fonts](https://github.com/ryanoasis/nerd-fonts) Symbols font (`assets/file-icons.ttf`, built by `tools/subset_file_icons.py`), which packages the MIT-licensed Seti-UI, Devicons and Material Design icon sets; its license is in `assets/NERD-FONTS-LICENSE.txt`. Package metadata currently labels Lumen as proprietary; do not infer an open-source license from the repository’s availability.
 
-The screenshots in this README are real macOS captures of the current release build, refreshed on October 19, 2026 and stored in [assets/screenshots](assets/screenshots). They show the workbench with colored Explorer icons, the integrated terminal, and searchable Settings using the dark theme. Native chrome and fonts vary by platform.
+The screenshots in this README are real macOS captures of the current release build, refreshed on October 19, 2026 and stored in [assets/screenshots](assets/screenshots). They predate the current look, which has a top bar and a view switcher in place of the activity bar. They show the workbench with colored Explorer icons, the integrated terminal, and searchable Settings using the dark theme. Native chrome and fonts vary by platform.
