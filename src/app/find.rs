@@ -148,7 +148,7 @@ pub(crate) fn find_input_id(document: DocumentId) -> egui::Id {
 
 impl LumenApp {
     pub(crate) fn open_find(&mut self, replace: bool, ctx: &egui::Context) {
-        if self.view.command_palette
+        if self.view.navigation.mode.is_some()
             || self.view.pending_close.is_some()
             || self.view.pending_quit
             || self.view.delete_prompt.is_some()

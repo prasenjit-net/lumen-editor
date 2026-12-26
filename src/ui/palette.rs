@@ -1,13 +1,12 @@
-use super::{
-    Workbench,
-    match_highlight::{append_highlighted, match_color},
-};
+//! The commands the command bar offers, and why one may be unavailable.
+use super::Workbench;
 use crate::app::{command::Command, settings::ThemeChoice, view_state::Activity};
 use crate::icon;
-use eframe::egui::{self, FontId, TextEdit, Vec2};
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+use eframe::egui;
 impl Workbench<'_> {
     /// One `Run Task` entry per defined task, recently started ones first.
-    fn task_palette_entries(&self) -> Vec<(String, Command)> {
+    pub(super) fn task_palette_entries(&self) -> Vec<(String, Command)> {
         use lumen_task_core::{Scope, TaskKey};
         let recent = &self.view.task_runs.recent;
         let mut entries: Vec<(usize, String, Command)> = Vec::new();
@@ -135,14 +134,6 @@ impl Workbench<'_> {
                 ui.close();
             }
         });
-    }
-
-    fn close_palette(&mut self, ctx: &egui::Context) {
-        self.view.command_palette = false;
-        self.view.command_palette_focus = false;
-        if let Some(previous) = self.view.palette_previous_focus.take() {
-            ctx.memory_mut(|memory| memory.request_focus(previous));
-        }
     }
 
     pub(super) fn palette_disabled_reason(&self, command: &Command) -> Option<&'static str> {
@@ -294,124 +285,6 @@ impl Workbench<'_> {
         }
         None
     }
-
-    pub(crate) fn palette(&mut self, ctx: &egui::Context) {
-        let colors = crate::ui::theme::palette(&ctx.style().visuals);
-        if !self.view.command_palette {
-            return;
-        }
-        if ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
-            self.close_palette(ctx);
-            return;
-        }
-        // Consume list keys before TextEdit can move its caret or surrender focus.
-        let (up, down, enter) = ctx.input_mut(|input| {
-            (
-                input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp),
-                input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown),
-                input.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
-            )
-        });
-        let width = (ctx.content_rect().width() - 40.0).clamp(160.0, 560.0);
-        let height = (ctx.content_rect().height() - 150.0).clamp(44.0, 360.0);
-        let mut open = true;
-        let mut chosen = None;
-        egui::Window::new("Command Palette")
-            .open(&mut open)
-            // A quick input has no title strip: the hint in the field says what it is.
-            .title_bar(false)
-            .collapsible(false)
-            .resizable(false)
-            .default_width(width)
-            .min_width(width)
-            .max_width(width)
-            .anchor(egui::Align2::CENTER_TOP, Vec2::new(0.0, 48.0))
-            .frame(super::widgets::floating_frame(ctx))
-            .show(ctx, |ui| {
-                let query = ui.add(
-                    TextEdit::singleline(&mut self.view.palette_query)
-                        .id(egui::Id::new("command_palette_query"))
-                        .hint_text("Type a command")
-                        .desired_width(f32::INFINITY),
-                );
-                let opening = self.view.command_palette_focus;
-                if opening {
-                    query.request_focus();
-                    self.view.command_palette_focus = false;
-                }
-                let results = matching_with(&self.view.palette_query, self.task_palette_entries());
-                if query.changed() {
-                    self.view.palette_selected = 0;
-                }
-                self.view.palette_selected = self
-                    .view
-                    .palette_selected
-                    .min(results.len().saturating_sub(1));
-                if down {
-                    self.view.palette_selected =
-                        (self.view.palette_selected + 1).min(results.len().saturating_sub(1));
-                }
-                if up {
-                    self.view.palette_selected = self.view.palette_selected.saturating_sub(1);
-                }
-                ui.separator();
-                if results.is_empty() {
-                    ui.label("No commands match your search.");
-                }
-                egui::ScrollArea::vertical()
-                    .id_salt("command_palette_results")
-                    .max_height(height)
-                    .auto_shrink([false, true])
-                    .show(ui, |ui| {
-                        for (index, (label, command)) in results.iter().enumerate() {
-                            let reason = self.palette_disabled_reason(command);
-                            let selected = index == self.view.palette_selected;
-                            let shortcut = command_shortcut(command);
-                            let mut job = egui::text::LayoutJob::default();
-                            append_highlighted(
-                                &mut job,
-                                label,
-                                &self.view.palette_query,
-                                FontId::proportional(12.5),
-                                colors.text,
-                                match_color(ctx),
-                            );
-                            let size = egui::vec2(ui.available_width(), 26.0);
-                            let response = super::widgets::with_row_selection(ui, |ui| {
-                                ui.add_enabled(
-                                    reason.is_none(),
-                                    egui::Button::new(job)
-                                        .selected(selected)
-                                        .frame_when_inactive(selected)
-                                        .shortcut_text(shortcut)
-                                        .truncate()
-                                        .min_size(size),
-                                )
-                            });
-                            if selected && (opening || query.changed() || up || down) {
-                                response.scroll_to_me(None);
-                            }
-                            if response.clicked() || (selected && enter && reason.is_none()) {
-                                chosen = Some(command.clone());
-                            }
-                            if let Some(reason) = reason {
-                                response.on_disabled_hover_text(reason);
-                                if selected {
-                                    ui.label(
-                                        egui::RichText::new(reason).small().color(colors.muted),
-                                    );
-                                }
-                            }
-                        }
-                    });
-            });
-        if !open || chosen.is_some() {
-            self.close_palette(ctx);
-        }
-        if let Some(command) = chosen {
-            self.command(command);
-        }
-    }
 }
 
 #[cfg(test)]
@@ -419,7 +292,7 @@ fn matching_commands(query: &str) -> Vec<(String, Command)> {
     matching_with(query, Vec::new())
 }
 
-fn matching_with(query: &str, extra: Vec<(String, Command)>) -> Vec<(String, Command)> {
+pub(super) fn matching_with(query: &str, extra: Vec<(String, Command)>) -> Vec<(String, Command)> {
     let query = query.trim().to_lowercase();
     palette_commands()
         .into_iter()
@@ -431,7 +304,7 @@ fn matching_with(query: &str, extra: Vec<(String, Command)>) -> Vec<(String, Com
         .collect()
 }
 
-fn command_shortcut(command: &Command) -> String {
+pub(super) fn command_shortcut(command: &Command) -> String {
     use Command::*;
     let suffix = match command {
         Settings => ",",
@@ -441,6 +314,8 @@ fn command_shortcut(command: &Command) -> String {
         Save => "S",
         CloseEditor => "W",
         QuickOpen => "P",
+        Palette => "Shift+P",
+        SearchEverything => "K",
         GoToLine => "G",
         Find => "F",
         ShowWorkspaceSearch => "Shift+F",
@@ -703,6 +578,7 @@ fn palette_commands() -> Vec<(String, Command)> {
 mod tests {
     use super::*;
     use crate::{app::LumenApp, ui::theme::configure_ui};
+    use eframe::egui;
 
     fn frame(app: &mut LumenApp, ctx: &egui::Context, events: Vec<egui::Event>) {
         let _ = ctx.run(
@@ -714,7 +590,7 @@ mod tests {
                 events,
                 ..Default::default()
             },
-            |ctx| app.render_component(ctx, |workbench| workbench.palette(ctx)),
+            |ctx| app.render_component(ctx, |workbench| workbench.command_bar(ctx)),
         );
     }
 
@@ -753,7 +629,7 @@ mod tests {
                         events,
                         ..Default::default()
                     },
-                    |ctx| app.render_component(ctx, |workbench| workbench.palette(ctx)),
+                    |ctx| app.render_component(ctx, |workbench| workbench.command_bar(ctx)),
                 )
             };
             for _ in 0..palette_commands().len() {
@@ -775,7 +651,7 @@ mod tests {
             assert!(visible, "last command must be visible at {size:?}");
             render(vec![key(egui::Key::Enter)]);
             assert!(app.view.problems.open);
-            assert!(!app.view.command_palette);
+            assert_eq!(app.view.navigation.mode, None);
         }
     }
 
@@ -799,9 +675,9 @@ mod tests {
     fn typing_filters_then_enter_executes_once() {
         let (mut app, ctx) = opened();
         frame(&mut app, &ctx, vec![egui::Event::Text("new text".into())]);
-        assert_eq!(app.view.palette_query, "new text");
+        assert_eq!(app.view.navigation.query, ">new text");
         frame(&mut app, &ctx, vec![key(egui::Key::Enter)]);
-        assert!(!app.view.command_palette);
+        assert_eq!(app.view.navigation.mode, None);
         assert_eq!(app.editor.files.len(), 1);
         frame(&mut app, &ctx, vec![key(egui::Key::Enter)]);
         assert_eq!(app.editor.files.len(), 1);
@@ -811,12 +687,12 @@ mod tests {
     fn arrows_select_results_and_query_changes_reset_selection() {
         let (mut app, ctx) = opened();
         frame(&mut app, &ctx, vec![key(egui::Key::ArrowDown)]);
-        assert_eq!(app.view.palette_selected, 1);
+        assert_eq!(app.view.navigation.selected, 1);
         frame(&mut app, &ctx, vec![key(egui::Key::ArrowUp)]);
-        assert_eq!(app.view.palette_selected, 0);
+        assert_eq!(app.view.navigation.selected, 0);
         frame(&mut app, &ctx, vec![key(egui::Key::ArrowDown)]);
         frame(&mut app, &ctx, vec![egui::Event::Text("new text".into())]);
-        assert_eq!(app.view.palette_selected, 0);
+        assert_eq!(app.view.navigation.selected, 0);
         frame(&mut app, &ctx, vec![key(egui::Key::Enter)]);
         assert_eq!(app.editor.files.len(), 1);
     }
@@ -826,29 +702,29 @@ mod tests {
         let (mut app, ctx) = opened();
         frame(&mut app, &ctx, vec![egui::Event::Text("save".into())]);
         frame(&mut app, &ctx, vec![key(egui::Key::Enter)]);
-        assert!(app.view.command_palette);
+        assert!(app.view.navigation.mode.is_some());
         assert!(app.editor.files.is_empty());
-        app.view.palette_query = "nothing matches this".into();
+        app.view.navigation.query = ">nothing matches this".into();
         frame(
             &mut app,
             &ctx,
             vec![key(egui::Key::ArrowDown), key(egui::Key::Enter)],
         );
-        assert!(app.view.command_palette);
-        assert_eq!(app.view.palette_selected, 0);
+        assert!(app.view.navigation.mode.is_some());
+        assert_eq!(app.view.navigation.selected, 0);
     }
 
     #[test]
     fn escape_restores_the_original_widget_and_reopening_resets_query() {
         let (mut app, ctx) = opened();
         let original = egui::Id::new("terminal_canvas");
-        app.view.palette_previous_focus = Some(original);
-        app.view.palette_query = "output".into();
+        app.view.navigation.previous_focus = Some(original);
+        app.view.navigation.query = ">output".into();
         frame(&mut app, &ctx, vec![key(egui::Key::Escape)]);
         assert!(ctx.memory(|memory| memory.has_focus(original)));
         app.execute(Command::Palette, &ctx);
-        assert!(app.view.palette_query.is_empty());
-        assert_eq!(app.view.palette_previous_focus, Some(original));
+        assert_eq!(app.view.navigation.query, ">");
+        assert_eq!(app.view.navigation.previous_focus, Some(original));
     }
 
     #[test]
@@ -856,10 +732,10 @@ mod tests {
         let (mut app, ctx) = opened();
         frame(&mut app, &ctx, vec![egui::Event::Text("go to file".into())]);
         frame(&mut app, &ctx, vec![key(egui::Key::Enter)]);
-        assert!(!app.view.command_palette);
+        assert_eq!(app.view.navigation.query, "", "the bar switched to files");
         assert_eq!(
             app.view.navigation.mode,
-            Some(crate::app::view_state::NavigationMode::QuickOpen)
+            Some(crate::app::view_state::NavigationMode::CommandBar)
         );
     }
 
@@ -898,7 +774,7 @@ mod tests {
         app.execute(Command::Palette, &ctx);
         frame(&mut app, &ctx, vec![]);
         frame(&mut app, &ctx, vec![]);
-        assert!(ctx.memory(|memory| memory.has_focus(egui::Id::new("command_palette_query"))));
+        assert!(ctx.memory(|memory| memory.has_focus(egui::Id::new("command_bar_query"))));
         frame(
             &mut app,
             &ctx,
@@ -910,7 +786,7 @@ mod tests {
                 modifiers: egui::Modifiers::NONE,
             }],
         );
-        assert!(!app.view.command_palette);
+        assert_eq!(app.view.navigation.mode, None);
     }
 
     #[test]

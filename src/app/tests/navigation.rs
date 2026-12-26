@@ -10,19 +10,19 @@ fn quick_open_reuses_tabs_and_retains_failed_target_for_retry() {
         .borrow_mut()
         .files
         .insert(path.clone(), "first".into());
-    app.view.navigation.mode = Some(NavigationMode::QuickOpen);
+    app.view.navigation.mode = Some(NavigationMode::CommandBar);
     app.open_quick_path(path.clone());
     let id = app.editor.active().unwrap().id;
     assert_eq!(app.editor.files.len(), 1);
     assert_eq!(app.view.navigation.mode, None);
-    app.view.navigation.mode = Some(NavigationMode::QuickOpen);
+    app.view.navigation.mode = Some(NavigationMode::CommandBar);
     app.open_quick_path(path.clone());
     assert_eq!(app.editor.files.len(), 1);
     assert_eq!(app.editor.active().unwrap().id, id);
     assert_eq!(app.view.navigation.recent, vec![path]);
-    app.view.navigation.mode = Some(NavigationMode::QuickOpen);
+    app.view.navigation.mode = Some(NavigationMode::CommandBar);
     app.open_quick_path("/project/missing.rs".into());
-    assert_eq!(app.view.navigation.mode, Some(NavigationMode::QuickOpen));
+    assert_eq!(app.view.navigation.mode, Some(NavigationMode::CommandBar));
     assert!(
         app.view
             .navigation
@@ -46,7 +46,7 @@ fn go_to_line_targets_active_document_without_editing_it() {
         .insert(path.clone(), text.into());
     app.open_file(path);
     let document = app.editor.active().unwrap().id;
-    app.view.navigation.mode = Some(NavigationMode::GoToLine);
+    app.view.navigation.mode = Some(NavigationMode::CommandBar);
     app.go_to_line(document, "2:2");
     assert_eq!(
         app.view.pending_goto,
@@ -55,10 +55,10 @@ fn go_to_line_targets_active_document_without_editing_it() {
     assert_eq!(app.editor.active().unwrap().text, text);
     assert!(!app.editor.active().unwrap().dirty);
     assert_eq!(app.view.navigation.mode, None);
-    app.view.navigation.mode = Some(NavigationMode::GoToLine);
+    app.view.navigation.mode = Some(NavigationMode::CommandBar);
     app.go_to_line(document, "bad");
     assert!(app.view.navigation.error.is_some());
-    assert_eq!(app.view.navigation.mode, Some(NavigationMode::GoToLine));
+    assert_eq!(app.view.navigation.mode, Some(NavigationMode::CommandBar));
 
     let other = PathBuf::from("/project/other.rs");
     storage
@@ -98,7 +98,7 @@ fn recent_files_survive_restart_and_missing_targets_are_pruned() {
     let (mut reopened, _) = test_app(TestDialogs::default());
     reopened.initialize_recent_files(Some(settings.clone()));
     assert_eq!(reopened.view.navigation.recent, vec![path.clone()]);
-    reopened.view.navigation.mode = Some(NavigationMode::QuickOpen);
+    reopened.view.navigation.mode = Some(NavigationMode::CommandBar);
     reopened.open_quick_path(path.clone());
     assert!(reopened.view.navigation.recent.is_empty());
     assert!(reopened.view.navigation.error.is_some());

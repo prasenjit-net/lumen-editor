@@ -221,7 +221,7 @@ fn popup_paste_is_delivered_only_to_its_original_focused_document() {
     let second = app.editor.active().unwrap().id;
     app.execute(Command::EditorAction(second, EditorAction::Paste), &ctx);
     editor_frame(&mut app, &ctx, vec![]);
-    app.view.command_palette = true;
+    app.view.navigation.mode = Some(crate::app::view_state::NavigationMode::CommandBar);
     editor_frame(
         &mut app,
         &ctx,

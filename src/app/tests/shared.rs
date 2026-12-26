@@ -446,7 +446,7 @@ fn pointer_and_modal_input_are_safe_and_right_click_preserves_selection() {
         ],
     );
     assert_eq!(buffer(&app).selections(), &before);
-    app.view.command_palette = true;
+    app.view.navigation.mode = Some(crate::app::view_state::NavigationMode::CommandBar);
     editor_frame(&mut app, &ctx, vec![egui::Event::Text("blocked".into())]);
     assert_eq!(buffer(&app).text(), "abc");
 }

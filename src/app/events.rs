@@ -143,7 +143,6 @@ impl LumenApp {
                     && self.view.explorer_selection.is_some()
                     && self.view.explorer_edit.is_none()
                     && self.view.delete_prompt.is_none()
-                    && !self.view.command_palette
                     && self.view.navigation.mode.is_none()
                     && !ctx.wants_keyboard_input();
                 menu.set_context(
@@ -165,6 +164,11 @@ impl LumenApp {
                 );
                 if ctx.input_mut(|input| input.consume_shortcut(&palette)) {
                     self.execute(Command::Palette, ctx);
+                }
+                let command_bar =
+                    egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::K);
+                if ctx.input_mut(|input| input.consume_shortcut(&command_bar)) {
+                    self.execute(Command::SearchEverything, ctx);
                 }
                 let quick_open =
                     egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::P);
@@ -221,7 +225,6 @@ impl LumenApp {
     /// a Ctrl+Tab shortcut would otherwise also match when Shift is held.
     fn handle_tab_shortcuts(&mut self, ctx: &egui::Context, terminal_focused: bool) {
         if terminal_focused
-            || self.view.command_palette
             || self.view.navigation.mode.is_some()
             || self.view.pending_close.is_some()
             || self.view.task_prompt_open()
@@ -375,10 +378,10 @@ mod tests {
     fn tab_shortcuts_are_ignored_while_a_dialog_palette_or_terminal_has_the_keyboard() {
         let ctrl = egui::Modifiers::CTRL;
         let mut app = three_tabs();
-        app.view.command_palette = true;
+        app.view.navigation.mode = Some(crate::app::view_state::NavigationMode::CommandBar);
         press(&mut app, egui::Key::Tab, ctrl);
         assert_eq!(app.editor.active_index(), Some(0));
-        app.view.command_palette = false;
+        app.view.navigation.mode = None;
         app.view.pending_close = Some(app.editor.files[0].id);
         press(&mut app, egui::Key::Tab, ctrl);
         assert_eq!(app.editor.active_index(), Some(0));

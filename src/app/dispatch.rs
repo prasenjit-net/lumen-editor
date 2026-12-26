@@ -1,3 +1,4 @@
+use super::view_state::BarScope;
 use super::{LumenApp, command::Command, tab_close::TabCloseScope, tab_commands::TabMove};
 use eframe::egui;
 
@@ -13,7 +14,6 @@ impl LumenApp {
         let explorer_clipboard = self.view.explorer_focused
             && self.view.explorer_edit.is_none()
             && self.view.delete_prompt.is_none()
-            && !self.view.command_palette
             && self.view.navigation.mode.is_none()
             && !ctx.wants_keyboard_input();
         match command {
@@ -292,8 +292,8 @@ impl LumenApp {
             }
             Command::ApplyWorkspaceReplace => self.apply_workspace_replace(),
             Command::OpenWorkspaceHit(path, range) => self.open_workspace_hit(path, range),
-            Command::QuickOpen => self.open_quick_open(ctx),
-            Command::GoToLine => self.open_go_to_line(),
+            Command::QuickOpen => self.open_command_bar(BarScope::Everything, ctx),
+            Command::GoToLine => self.open_go_to_line(ctx),
             Command::GoToDefinition => self.request_language_definition(),
             Command::ShowHover => self.request_language_hover(),
             Command::FindReferences => self.request_language_references(),
@@ -305,7 +305,8 @@ impl LumenApp {
             Command::CancelLanguageEdit => self.cancel_language_edit(),
             Command::TriggerCompletion => self.request_language_completion(),
             Command::ShowSignatureHelp => self.request_language_signature_help(),
-            Command::ShowDocumentSymbols => self.request_document_symbols(),
+            Command::ShowDocumentSymbols => self.open_command_bar(BarScope::Symbols, ctx),
+            Command::GoToSymbol(index) => self.go_to_symbol(index),
             Command::OpenLanguageLocation(index) => self.open_language_location(index),
             Command::OpenQuickPath(path) => self.open_quick_path(path),
             Command::NavigateTo(document, input) => self.go_to_line(document, &input),
@@ -470,18 +471,8 @@ impl LumenApp {
                 }
             }
             Command::Quit => self.request_quit(ctx),
-            Command::Palette => {
-                if !self.view.command_palette {
-                    // Run Task entries list the tasks as they are on disk now.
-                    self.refresh_tasks();
-                    self.view.palette_previous_focus = ctx.memory(|memory| memory.focused());
-                    self.view.palette_query.clear();
-                    self.view.palette_selected = 0;
-                }
-                self.view.navigation.mode = None;
-                self.view.command_palette = true;
-                self.view.command_palette_focus = true;
-            }
+            Command::SearchEverything => self.open_command_bar(BarScope::Everything, ctx),
+            Command::Palette => self.open_command_bar(BarScope::Commands, ctx),
             Command::ToggleSidebar => self.view.sidebar_visible = !self.view.sidebar_visible,
             Command::Welcome => {
                 self.view.status = format!(
