@@ -34,7 +34,7 @@ Lumen is under active development. The default editor uses a shared Rust editing
 | --- | --- |
 | Workbench | Resizable Explorer with colored per-type file and folder icons, editor tabs and split groups, breadcrumbs, command palette, recent files and folders |
 | Editing | Syntax highlighting, multiple cursors, column selections, undo/redo, indentation, bracket/quote pairing, code folding |
-| Navigation | Fuzzy Quick Open, Go to Line/Column, tab switching, language-server definitions and references |
+| Navigation | One command bar for files, commands, symbols and lines, Go to Line/Column, tab switching, language-server definitions and references |
 | Search | Per-document Find/Replace and background workspace search with replacement previews |
 | Language tools | Optional Rust and Go language servers, diagnostics, completion, hover, symbols, formatting, rename, semantic tokens |
 | Git | Status badges, staged/working diffs, staging, hunk staging, commits, amend, confirmed discard, push and fast-forward pull |
@@ -179,6 +179,8 @@ The default shared editor owns text mutations, cursor sets, and undo history. Ta
 
 - Multiple cursors: Option/Alt-click adds a cursor; Option/Alt-drag adds a selected range.
 - Column selections: Shift+Option/Alt-drag.
+- Beside the code: bars in the gutter mark lines added, changed or removed since the last commit, and the strip next to the scrollbar shows those, problems and find matches for the whole file (click it to scroll there). A problem's message follows its line. After the caret rests, the line also says who last changed it; this is hidden while the file has unsaved edits, and **Who Changed the Line** in Settings turns it off. Untracked files have no bars or authors.
+- Reading: **Spotlight** (`Cmd/Ctrl+L`) dims everything but the current function. **Focus Mode** (`Cmd/Ctrl+.`) also hides the panels; the same keys bring back exactly what was open.
 - Occurrences: `Cmd/Ctrl+D` selects the next occurrence; `Cmd/Ctrl+Shift+L` selects all occurrences.
 - Line-end cursors: Shift+Option/Alt+I adds cursors at the ends of selected lines.
 - Tab/Shift+Tab indent or outdent touched lines once, including overlapping selections.
@@ -200,7 +202,9 @@ Requested paste validates document identity, revision, selection, focus, and inp
 
 ### Quick navigation
 
-Use Quick Open (`Cmd/Ctrl+P`) for fuzzy filename/path search. Workspace files rank ahead of external recent files. Recent-file history is bounded and saved under `~/.lumen/recent-files.toml` (the corresponding user directory on Windows).
+The command bar (`Cmd/Ctrl+K`, or the search field in the top bar) finds files and commands together. Start with `>` for commands only, `@` for symbols in the document, or `:` for a line. Quick Open (`Cmd/Ctrl+P`), the command palette (`Cmd/Ctrl+Shift+P`), Go to Symbol and Go to Line open the same bar with the prefix typed.
+
+File search is fuzzy over names and paths. Workspace files rank ahead of external recent files. Recent-file history is bounded and saved under `~/.lumen/recent-files.toml` (the corresponding user directory on Windows).
 
 The workspace index skips ignored and generated trees. Reopen the folder to refresh it after external changes. Go to Line/Column (`Cmd/Ctrl+G`) accepts `line:column`, both 1-based. Use the command palette (`Cmd/Ctrl+Shift+P`) for additional workbench actions.
 
@@ -357,7 +361,7 @@ Open Settings with `Cmd/Ctrl+,`, the gear, the native menu, or the command palet
 
 On Windows, the User directory is `%USERPROFILE%\.lumen\`. Outside-project documents use User settings; untitled documents inherit the current project’s applicable editor settings.
 
-**Apply** saves explicit overrides. **Remove Override** inherits the lower scope; **Set Built-in Default** writes an explicit default. **Cancel** discards the selected scope’s draft. Opening Settings or a folder creates no configuration files.
+Changes save as you make them; typing saves after a short pause. **Reset** beside a changed setting inherits the lower scope again; **Set Built-in Default** (the row's gear) writes an explicit default. An invalid value stays in its field with the reason and is not written; **Discard** drops whatever could not be saved. Opening Settings or a folder creates no configuration files.
 
 For example:
 
@@ -382,7 +386,7 @@ auto_save_delay = 1000
 
 Available sections cover Editor, Files, Appearance, Workbench, Explorer, Language, Agents, Search, and Terminal. Keep line height at least as large as font size. Typography/theme changes preserve document text and history.
 
-External configuration changes currently require Reload; config files saved inside Lumen reload automatically. Invalid files and disk conflicts leave valid settings/drafts intact. Close a config-file tab before applying its form draft, or edit and save that file directly.
+External configuration changes currently require Reload; config files saved inside Lumen reload automatically. Invalid files and disk conflicts leave valid settings/drafts intact. Close a config-file tab before changing settings in the form, or edit and save that file directly.
 
 Schema validation, precedence, search, and TOML encoding live in the independent [settings core](crates/settings-core/README.md).
 
@@ -420,9 +424,11 @@ cargo run -p lumen-editor-surface --example profile --features shaped --release 
 | --- | --- |
 | New untitled file | Cmd/Ctrl+N |
 | Open file / Save / Close editor | Cmd/Ctrl+O / Cmd/Ctrl+S / Cmd/Ctrl+W |
+| Command bar | Cmd/Ctrl+K |
 | Quick Open | Cmd/Ctrl+P |
 | Command palette | Cmd/Ctrl+Shift+P |
 | Go to Line/Column | Cmd/Ctrl+G |
+| Spotlight current function / Focus Mode | Cmd/Ctrl+L / Cmd/Ctrl+. |
 | Find | Cmd/Ctrl+F |
 | Replace | Cmd+Option+F on macOS; Ctrl+H elsewhere |
 | Workspace Search | Cmd/Ctrl+Shift+F |

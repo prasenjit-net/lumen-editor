@@ -6,7 +6,7 @@ access and deterministic fixtures. Rerun on the target machine before comparing.
 
 ```sh
 cargo run -p lumen-editor-core --example profile --release --offline
-cargo run -p lumen-editor-surface --example profile --features shaped --release --offline
+cargo run -p lumen-editor-surface --example profile --release --offline
 ```
 
 The core probe performs 30 insertions at one caret, either independent atomic
@@ -236,3 +236,23 @@ the plain-text numbers. Other whole-document passes still run per edit: the geom
 tables (byte/visual offsets, line starts), fold discovery, whole-document undo snapshots
 and the status-bar facts. `row_rects()` allocates one rectangle per line for the gutter
 and sizing, and accessibility (screen readers only) still shapes every line.
+
+## Marks around the code (2026-12-26)
+
+Change bars, line-end notes, the overview strip and Spotlight were added. Their first
+version rebuilt the full row list several times per frame and made typing in a
+200,000-line file about 8% slower. Rows are now computed one at a time, the gutter
+visits only visible rows, and newlines are found with a string search. Same probe as
+above (`big_file_typing`), mean of three alternating runs on one machine:
+
+| File | Idle before | Idle after | Typing before | Typing after |
+| --- | ---: | ---: | ---: | ---: |
+| Rust, 10,000 lines | 0.8 ms | 0.5 ms | 39.3 ms | 39.0 ms |
+| Rust, 50,000 lines | 3.0 ms | 1.6 ms | 198.3 ms | 199.3 ms |
+| Rust, 200,000 lines | 10.5 ms | 6.1 ms | 802.3 ms | 800.3 ms |
+| Text, 50,000 lines | 2.7 ms | 1.6 ms | 29.0 ms | 28.0 ms |
+| Text, 200,000 lines | 9.8 ms | 5.5 ms | 115.7 ms | 111.7 ms |
+
+The probe's file is in no repository, so it covers the strip and the current-line
+wash but not a file with change bars. Comparing with the committed text runs on a
+worker once both versions together pass 96 KiB.
