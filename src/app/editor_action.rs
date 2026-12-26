@@ -85,7 +85,6 @@ pub(crate) fn text_widget_id(document: DocumentId) -> egui::Id {
 pub(crate) fn blocked(view: &ViewState) -> bool {
     view.settings.open
         || view.settings.pending_quit
-        || view.command_palette
         || view.navigation.mode.is_some()
         || view.pending_close.is_some()
         || view.pending_quit

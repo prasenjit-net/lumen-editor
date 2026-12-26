@@ -65,6 +65,8 @@ pub(crate) enum LanguageRequestKind {
     Hover,
     Definition,
     Symbols,
+    /// Function extents for Spotlight; silent, unlike `Symbols`.
+    Outline,
     SemanticTokens,
     Completion,
     SignatureHelp,
@@ -123,25 +125,41 @@ impl LumenApp {
         self.request_at_caret(LanguageRequestKind::Hover);
     }
 
-    pub(crate) fn request_document_symbols(&mut self) {
+    /// Ask the language server for the active document's symbols, or say why not.
+    pub(crate) fn request_document_symbols(&mut self) -> Result<(), String> {
         if !self
             .language_server_capabilities
             .as_ref()
             .is_some_and(|capabilities| capabilities.document_symbols)
         {
-            self.view.status =
-                "The active language server does not provide document symbols.".into();
-            return;
+            return Err("No language server provides symbols for this document".into());
         }
+        if self.send_symbols_request(LanguageRequestKind::Symbols) {
+            Ok(())
+        } else {
+            Err("The language server is not ready for this document".into())
+        }
+    }
+
+    /// Asks for the active document's functions in the background; false when
+    /// the server is not ready for this revision yet.
+    pub(super) fn request_outline(&mut self) -> bool {
+        self.language_server_capabilities
+            .as_ref()
+            .is_some_and(|capabilities| capabilities.document_symbols)
+            && self.send_symbols_request(LanguageRequestKind::Outline)
+    }
+
+    fn send_symbols_request(&mut self, kind: LanguageRequestKind) -> bool {
         let Some((document_id, revision, uri, server_version)) = self.active_synced_document()
         else {
-            self.view.status = "Language server is not ready for this document.".into();
-            return;
+            return false;
         };
         let stamp = self.request_stamp(document_id, revision, server_version, uri.clone());
         let request_id = self.language_server_requests.register(stamp);
         let message = lsp::document_symbols_request(request_id, &uri);
-        self.send_language_request(request_id, LanguageRequestKind::Symbols, &message);
+        self.send_language_request(request_id, kind, &message);
+        true
     }
 
     pub(crate) fn open_language_location(&mut self, index: usize) {
@@ -1228,7 +1246,7 @@ impl LumenApp {
                     LanguageRequestKind::References => Some("Finding references…"),
                     LanguageRequestKind::Formatting => Some("Formatting…"),
                     LanguageRequestKind::Rename => Some("Computing rename…"),
-                    LanguageRequestKind::SemanticTokens => None,
+                    LanguageRequestKind::SemanticTokens | LanguageRequestKind::Outline => None,
                 } {
                     self.view.status = status.into();
                 }
@@ -1287,6 +1305,7 @@ impl LumenApp {
                 self.apply_location_response(message, "Go to Definition", true)
             }
             LanguageRequestKind::Symbols => self.apply_document_symbols_response(message),
+            LanguageRequestKind::Outline => self.apply_outline_response(message),
             LanguageRequestKind::SemanticTokens => self.apply_semantic_tokens_response(message),
             LanguageRequestKind::Completion => {
                 self.apply_completion_response(message, request.caret)
@@ -1357,29 +1376,51 @@ impl LumenApp {
         self.show_language_locations(title, targets);
     }
 
-    fn apply_document_symbols_response(&mut self, message: &serde_json::Value) {
-        let symbols =
-            match lumen_language_services::incoming::parse_document_symbols_response(message) {
-                Ok(symbols) => symbols,
-                Err(_) => {
-                    self.view.status = "Language server returned invalid document symbols".into();
-                    return;
-                }
-            };
-        let Some(path) = self
-            .editor
-            .active()
-            .and_then(|document| document.path.clone())
+    /// Symbols belong to the command bar. An answer that arrives after it closed,
+    /// or for another document, is dropped.
+    /// The request's stamp still matched, so the reply is for the active
+    /// document as it is now.
+    fn apply_outline_response(&mut self, message: &serde_json::Value) {
+        let Some((document, revision)) = self.editor.active().map(|file| (file.id, file.revision))
         else {
             return;
         };
-        let mut locations = Vec::new();
-        flatten_symbols(&symbols, &path, 0, &mut locations);
-        if locations.is_empty() {
-            self.view.status = "No document symbols found".into();
-            return;
+        let mut functions = Vec::new();
+        if let Ok(symbols) =
+            lumen_language_services::incoming::parse_document_symbols_response(message)
+        {
+            collect_functions(&symbols, &mut functions);
         }
-        self.show_language_locations("Go to Symbol in Editor", locations);
+        self.set_document_functions(document, revision, functions);
+    }
+
+    fn apply_document_symbols_response(&mut self, message: &serde_json::Value) {
+        let Some((document, path)) = self
+            .editor
+            .active()
+            .and_then(|document| Some((document.id, document.path.clone()?)))
+        else {
+            return;
+        };
+        let Some(symbols) = self
+            .view
+            .navigation
+            .symbols
+            .as_mut()
+            .filter(|symbols| symbols.document == document)
+        else {
+            return;
+        };
+        symbols.entries = Some(
+            match lumen_language_services::incoming::parse_document_symbols_response(message) {
+                Ok(parsed) => {
+                    let mut locations = Vec::new();
+                    flatten_symbols(&parsed, &path, 0, &mut locations);
+                    Ok(locations)
+                }
+                Err(_) => Err("The language server returned invalid symbols".into()),
+            },
+        );
     }
 
     pub(super) fn show_language_locations(
@@ -1395,6 +1436,19 @@ impl LumenApp {
         navigation.selected = 0;
         navigation.locations = locations;
         self.view.status = format!("{} locations", navigation.locations.len());
+    }
+}
+
+/// 1-based lines of every method (6), constructor (9) and function (12).
+fn collect_functions(
+    symbols: &[lumen_language_services::incoming::DocumentSymbol],
+    output: &mut Vec<std::ops::Range<usize>>,
+) {
+    for symbol in symbols {
+        if matches!(symbol.kind, 6 | 9 | 12) {
+            output.push(symbol.lines.0 as usize + 1..symbol.lines.1 as usize + 2);
+        }
+        collect_functions(&symbol.children, output);
     }
 }
 
@@ -1846,13 +1900,20 @@ mod tests {
             "children":[{"name":"run","kind":6,"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":3}}}]
         }]});
         app.apply_document_symbols_response(&message);
-        assert!(app.view.language_navigation.open);
-        assert_eq!(app.view.language_navigation.locations[0].label, "Thing");
-        assert_eq!(app.view.language_navigation.locations[1].label, "  run");
-        assert_eq!(
-            app.view.language_navigation.locations[0].position.character,
-            7
-        );
+        assert!(app.view.navigation.symbols.is_none(), "nobody asked");
+        app.view.navigation.symbols = Some(crate::app::view_state::BarSymbols {
+            document: app.editor.files[0].id,
+            revision: app.editor.files[0].revision,
+            entries: None,
+        });
+        app.apply_document_symbols_response(&message);
+        let entries = app.view.navigation.symbols.as_ref().unwrap();
+        let entries = entries.entries.as_ref().unwrap().as_ref().unwrap();
+        assert_eq!(entries[0].label, "Thing");
+        assert_eq!(entries[1].label, "  run");
+        assert_eq!(entries[0].position.character, 7);
+        app.go_to_symbol(0);
+        assert_eq!(app.view.pending_goto, Some((app.editor.files[0].id, 7)));
     }
 
     /// Drives the real app against a real rust-analyzer; run with

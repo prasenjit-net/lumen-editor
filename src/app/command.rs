@@ -230,6 +230,14 @@ pub(crate) enum Command {
     PreviewWorkspaceReplaceScope(ReplaceScope),
     ApplyWorkspaceReplace,
     OpenWorkspaceHit(PathBuf, Range<usize>),
+    /// The command bar with nothing typed.
+    SearchEverything,
+    /// Light only the function around the caret.
+    ToggleSpotlight,
+    /// Hide every panel and light the current function; again to restore them.
+    ToggleFocusMode,
+    /// Compare an open file with its committed version.
+    ShowFileChanges(PathBuf),
     QuickOpen,
     GoToLine,
     GoToDefinition,
@@ -244,6 +252,8 @@ pub(crate) enum Command {
     CancelLanguageEdit,
     ShowSignatureHelp,
     ShowDocumentSymbols,
+    /// Move the caret to entry `n` of the command bar\'s symbols.
+    GoToSymbol(usize),
     OpenLanguageLocation(usize),
     OpenQuickPath(PathBuf),
     NavigateTo(DocumentId, String),
@@ -520,6 +530,9 @@ impl Command {
             Self::CloseEditor => Some("close"),
             Self::Quit => Some("quit"),
             Self::Palette => Some("palette"),
+            Self::SearchEverything => Some("command_bar"),
+            Self::ToggleSpotlight => Some("spotlight"),
+            Self::ToggleFocusMode => Some("focus_mode"),
             Self::QuickOpen => Some("quick_open"),
             Self::GoToLine => Some("go_to_line"),
             Self::ToggleSidebar => Some("sidebar"),
@@ -563,6 +576,9 @@ impl Command {
             "close" => Self::CloseEditor,
             "quit" => Self::Quit,
             "palette" => Self::Palette,
+            "command_bar" => Self::SearchEverything,
+            "spotlight" => Self::ToggleSpotlight,
+            "focus_mode" => Self::ToggleFocusMode,
             "quick_open" => Self::QuickOpen,
             "go_to_line" => Self::GoToLine,
             "sidebar" => Self::ToggleSidebar,

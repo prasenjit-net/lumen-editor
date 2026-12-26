@@ -4,7 +4,7 @@ Written: 2026-12-25
 Baseline: `eaf5e0d` on `main` (Lumen 0.6.6)
 Mock: [mockups/lumen-identity.html](mockups/lumen-identity.html). Open it in a
 browser; **Mock guide** at the bottom right walks through it.
-Status: accepted 2026-12-26 with the recommended decisions; PR 1 in progress.
+Status: accepted 2026-12-26 with the recommended decisions; PR 1 open (#85), PR 2 ready.
 
 ## Goal
 

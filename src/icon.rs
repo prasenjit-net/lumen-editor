@@ -46,3 +46,5 @@ pub const TABLE: &str = "\u{e029}";
 pub const PAPERCLIP: &str = "\u{e02a}";
 pub const QUESTION: &str = "\u{e02b}";
 pub const CHECKLIST: &str = "\u{e02c}";
+pub const SPOTLIGHT: &str = "\u{e02d}";
+pub const DIFF: &str = "\u{e02e}";

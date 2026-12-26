@@ -5,8 +5,7 @@ use eframe::egui::{self, Frame, Margin, TextEdit};
 impl Workbench<'_> {
     pub(super) fn editor_find_bar(&mut self, ui: &mut egui::Ui, document: DocumentId) {
         let colors = crate::ui::theme::palette(ui.visuals());
-        let blocked = self.view.command_palette
-            || self.view.navigation.mode.is_some()
+        let blocked = self.view.navigation.mode.is_some()
             || self.view.pending_close.is_some()
             || self.view.task_prompt_open()
             || self.view.pending_quit

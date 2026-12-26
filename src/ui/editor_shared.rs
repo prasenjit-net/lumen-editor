@@ -160,6 +160,8 @@ impl Workbench<'_> {
             }
         }
         self.completion_before_input(&ctx, index);
+        self.view.reading.caret_moved(&self.editor.files[index]);
+        surface.set_decorations(self.line_decorations(index, &colors));
         // Inside a diff, follow the other pane's scrolling and report our own.
         let diff_hook = self.view.source_control.diff_scroll_hook;
         let diff_line_height = self
@@ -198,6 +200,10 @@ impl Workbench<'_> {
                 .observe(1, output.scroll_y / diff_line_height);
         }
         self.editor.files[index].sync_shared_editing();
+        if self.view.reading.caret_moved(&self.editor.files[index]) {
+            // The marks were placed for the caret's previous line.
+            ctx.request_repaint();
+        }
         if let Some(headers) = &output.folded_headers {
             self.view
                 .fold_tabs
@@ -211,13 +217,7 @@ impl Workbench<'_> {
         if let Some(diagnostics) = self.view.language_server_diagnostics.get(&document) {
             let painter = ui.painter_at(output.text_clip);
             for diagnostic in diagnostics {
-                let color = match diagnostic.severity {
-                    lumen_language_services::diagnostics::DiagnosticSeverity::Error => colors.error,
-                    lumen_language_services::diagnostics::DiagnosticSeverity::Warning => {
-                        colors.warning
-                    }
-                    _ => colors.info,
-                };
+                let color = super::editor_marks::severity_color(&colors, diagnostic.severity);
                 let text = &self.editor.files[index].text;
                 let range = diagnostic.display_range(text);
                 let mut rects = output.geometry.selection_rects(range.clone());
@@ -257,7 +257,7 @@ impl Workbench<'_> {
                                 } else {
                                     1.0_f32
                                 },
-                                colors.accent,
+                                colors.lamp_line,
                             ),
                             StrokeKind::Inside,
                         );

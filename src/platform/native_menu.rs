@@ -138,10 +138,23 @@ impl NativeMenu {
         edit.append(&item(Command::Settings, "Settings…", Code::Comma, false))?;
         let view = Submenu::new("View", true);
         view.append_items(&[
+            &item(
+                Command::SearchEverything,
+                "Search Files and Commands…",
+                Code::KeyK,
+                false,
+            ),
             &item(Command::QuickOpen, "Go to File…", Code::KeyP, false),
             &item(Command::Palette, "Command Palette…", Code::KeyP, true),
             &item(Command::GoToLine, "Go to Line/Column…", Code::KeyG, false),
             &item(Command::ToggleSidebar, "Toggle Sidebar", Code::KeyB, false),
+            &item(
+                Command::ToggleSpotlight,
+                "Spotlight Current Function",
+                Code::KeyL,
+                false,
+            ),
+            &item(Command::ToggleFocusMode, "Focus Mode", Code::Period, false),
             &item(
                 Command::ShowWorkspaceSearch,
                 "Find in Files…",

@@ -3,6 +3,7 @@ mod accessibility;
 mod commands;
 mod composition_ui;
 mod cues;
+mod decorations;
 mod folding;
 mod geometry;
 mod gutter;
@@ -11,6 +12,9 @@ mod shaping;
 mod visual_navigation;
 
 pub use cues::Cues;
+pub use decorations::{
+    CurrentLine, Decorations, LineChange, LineNote, STRIP_WIDTH, Spotlight, StripLane, StripMark,
+};
 use egui::{
     Align2, Color32, FontId, Id, Pos2, Rect, Response, ScrollArea, Sense, Stroke, Ui, vec2,
 };
@@ -32,6 +36,7 @@ const GEOMETRY_CACHE_LIMIT: usize = 20;
 #[derive(Default)]
 pub struct EditorSurface {
     cues: Cues,
+    decorations: Decorations,
     typography: Typography,
     indentation: Indentation,
     pairing: PairingOptions,
@@ -439,7 +444,12 @@ impl EditorSurface {
                     active_rows.insert(row);
                 }
             }
-            let band = ui.visuals().text_color().linear_multiply(0.07);
+            let band = self
+                .decorations
+                .current_line
+                .map_or(ui.visuals().text_color().linear_multiply(0.07), |colors| {
+                    colors.band
+                });
             for row in &active_rows {
                 let rect = rows[*row];
                 painter.rect_filled(
@@ -538,6 +548,11 @@ impl EditorSurface {
         widgets.inactive.fg_stroke.color = bar.gamma_multiply(0.35);
         widgets.hovered.fg_stroke.color = bar.gamma_multiply(0.6);
         widgets.active.fg_stroke.color = bar.gamma_multiply(0.8);
+        // Reserve the strip before the scroll area claims the whole width.
+        let outer = ui.available_rect_before_wrap();
+        if self.decorations.strip.is_some() {
+            ui.set_max_width((outer.width() - STRIP_WIDTH).max(0.0));
+        }
         let mut area = ScrollArea::both()
             .id_salt(id.with("scroll"))
             .animated(false)
@@ -564,9 +579,10 @@ impl EditorSurface {
                 })
                 .size()
                 .x + 24.0;
+            let size = initial.size();
             let (_, content) = ui.allocate_space(vec2(
-                (initial.size().x + gutter_width + 16.0).max(viewport.width()),
-                (initial.size().y + 8.0).max(viewport.height()),
+                (size.x + gutter_width + 16.0).max(viewport.width()),
+                (size.y + 8.0).max(viewport.height()),
             ));
             let gutter =
                 Rect::from_min_size(viewport_origin, vec2(gutter_width, viewport.height()));
@@ -635,6 +651,8 @@ impl EditorSurface {
                 }
             }
             geometry.paint(ui, &painter);
+            self.paint_notes(ui, &painter, &geometry, text_clip);
+            self.paint_spotlight(&painter, &geometry, text_clip);
             if self.pairing.bracket_matching && self.composition.is_none() && response.has_focus() {
                 let primary = buffer.selections().selections()[buffer.selections().primary_index()];
                 if primary.range().is_empty()
@@ -749,15 +767,11 @@ impl EditorSurface {
                 .painter()
                 .with_clip_rect(gutter.intersect(ui.clip_rect()));
             gutter_painter.rect_filled(gutter, 0, ui.visuals().panel_fill);
-            for (index, row) in geometry.row_rects().iter().enumerate() {
-                // Gutter labels share text row geometry, but only visible
-                // rows need paint commands. Use vertical overlap so empty
-                // lines (zero-width text rows) keep their numbers.
-                if row.bottom() < gutter_painter.clip_rect().top()
-                    || row.top() > gutter_painter.clip_rect().bottom()
-                {
-                    continue;
-                }
+            // Gutter labels share text row geometry, but only visible rows need
+            // paint commands. Rows are found by vertical overlap, so empty lines
+            // (zero-width text rows) keep their numbers.
+            for index in geometry.rows_in(gutter_painter.clip_rect()) {
+                let row = geometry.row_rect(index);
                 gutter_painter.text(
                     Pos2::new(gutter.right() - 8.0, row.top()),
                     Align2::RIGHT_TOP,
@@ -765,7 +779,9 @@ impl EditorSurface {
                     self.typography.font_id(),
                     // The caret's line number stands out from the rest.
                     if active_rows.contains(&index) {
-                        ui.visuals().text_color()
+                        self.decorations
+                            .current_line
+                            .map_or(ui.visuals().text_color(), |colors| colors.number)
                     } else {
                         ui.visuals().weak_text_color()
                     },
@@ -800,6 +816,8 @@ impl EditorSurface {
                     }
                 }
             }
+            self.paint_changes(&gutter_painter, &geometry, gutter);
+            self.paint_spotlight(&gutter_painter, &geometry, gutter);
             self.gutter_input(ui, id, gutter, &geometry, buffer);
             SurfaceOutput {
                 response,
@@ -812,6 +830,13 @@ impl EditorSurface {
                 scroll_y: 0.0,
             }
         });
+        if self.decorations.strip.is_some() {
+            let strip = Rect::from_min_max(
+                Pos2::new(outer.right() - STRIP_WIDTH, scrolled.inner_rect.top()),
+                Pos2::new(outer.right(), scrolled.inner_rect.bottom()),
+            );
+            self.overview_strip(ui, id, strip, &scrolled.inner.geometry, buffer);
+        }
         SurfaceOutput {
             scroll_y: scrolled.state.offset.y,
             ..scrolled.inner

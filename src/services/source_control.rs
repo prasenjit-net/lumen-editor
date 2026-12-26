@@ -176,6 +176,8 @@ pub(crate) struct GitSnapshot {
     /// Display label for the header; derived from `head`.
     pub(crate) branch: String,
     pub(crate) head: GitHead,
+    /// Full id of the checked-out commit; `None` before the first one.
+    pub(crate) head_commit: Option<String>,
     pub(crate) upstream: Option<GitUpstream>,
     pub(crate) state: RepoState,
     pub(crate) remotes: Vec<GitRemote>,
@@ -454,6 +456,13 @@ pub(crate) trait SourceControlService: Send + Sync {
     ) -> Result<(), String>;
     /// Blame for the saved contents of `path` (relative to `root`), line by line.
     fn blame(&self, root: &Path, path: &str) -> Result<Vec<GitBlameLine>, String>;
+    /// The text of `path` in `commit`, or `None` when it is not a text file there.
+    fn committed_text(
+        &self,
+        root: &Path,
+        path: &str,
+        commit: &str,
+    ) -> Result<Option<String>, String>;
     /// What `action` would do against the current repository state.
     fn plan_history_action(
         &self,
@@ -689,6 +698,7 @@ impl SourceControlService for LocalGit {
             root,
             branch,
             head: parsed.head,
+            head_commit: parsed.commit,
             upstream: parsed.upstream,
             changes: parsed.changes,
         }))
@@ -1054,6 +1064,42 @@ impl SourceControlService for LocalGit {
             return Err(git_failure("Git blame failed", &output.stderr));
         }
         parse_blame(&String::from_utf8_lossy(&output.stdout))
+    }
+
+    fn committed_text(
+        &self,
+        root: &Path,
+        path: &str,
+        commit: &str,
+    ) -> Result<Option<String>, String> {
+        if path.is_empty() || !commit.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err("Committed file is not a repository file".into());
+        }
+        let mut child = git_command(root)
+            .args(["--no-optional-locks", "show", &format!("{commit}:{path}")])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|error| format!("Could not start Git content read: {error}"))?;
+        let mut bytes = Vec::new();
+        let read = child
+            .stdout
+            .take()
+            .expect("piped stdout")
+            .take(MAX_COMMITTED_BYTES + 1)
+            .read_to_end(&mut bytes);
+        if read.is_err() || bytes.len() as u64 > MAX_COMMITTED_BYTES {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("Could not read the committed file".into());
+        }
+        let status = child
+            .wait()
+            .map_err(|error| format!("Could not finish Git content read: {error}"))?;
+        Ok(status
+            .success()
+            .then(|| String::from_utf8(bytes).ok())
+            .flatten())
     }
 
     fn plan_history_action(
@@ -2581,6 +2627,8 @@ fn git_command_with(root: &Path, literal_pathspecs: bool) -> Command {
 }
 
 const MAX_BLAME_BYTES: u64 = 1024 * 1024;
+/// Committed text read for the editor's change bars.
+const MAX_COMMITTED_BYTES: u64 = 4 * 1024 * 1024;
 
 /// Parses `git blame --porcelain`: each source line is a `<sha> <orig> <final>`
 /// header, optional author/summary lines (only the first time a commit
@@ -2635,6 +2683,7 @@ fn submodule_field(line: &str) -> Option<SubmoduleChange> {
 
 struct ParsedStatus {
     head: GitHead,
+    commit: Option<String>,
     upstream: Option<GitUpstream>,
     changes: Vec<GitChange>,
 }
@@ -2845,8 +2894,10 @@ fn parse_status(bytes: &[u8]) -> Result<ParsedStatus, String> {
     if let GitHead::Detached(name) = &mut head {
         *name = oid.clone();
     }
+    let commit = (!oid.is_empty() && oid != "(initial)").then_some(oid);
     Ok(ParsedStatus {
         head,
+        commit,
         upstream,
         changes,
     })

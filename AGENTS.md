@@ -81,6 +81,9 @@ look. Preserve existing functionality unless a task explicitly changes it.
 - Menus, shortcuts, palettes, and buttons must reuse the same command behavior.
   Buffer-only commands apply locally to preserve same-frame tab behavior;
   I/O commands dispatch through the controller after each component.
+- Settings save themselves. Change a value with `ConfigDraft::change` and say when
+  it should be saved; never write a value that failed validation, and keep it in
+  the form with its reason.
 - Prefer descriptive types and names, small cohesive functions, and explicit
   dependencies. Use enums instead of magic action indices. Avoid speculative
   frameworks, unnecessary dependencies, or broad abstractions for one widget.
@@ -138,6 +141,12 @@ look. Preserve existing functionality unless a task explicitly changes it.
   input-mode changes. Observe clipboard metadata only for delivered segments.
   Keep one TextEdit render and one mutation/history owner per pass; do not replay
   private pointer/IME state or claim universal ordering from a keyboard-only queue.
+- Marks around the text (change bars, line-end notes, the overview strip, the
+  current-line wash, Spotlight) go through `EditorSurface::set_decorations`. They
+  are display only: placed from the existing layout, outside its cache key, never
+  selectable or copied. Build them in `ui/editor_marks.rs` from the state that
+  `app/reading.rs` keeps; Git and large comparisons run on worker threads. Do not
+  build every row per frame; use `row_rect()` and `rows_in()`.
 - Keep text, gutter, match highlights and pointer mapping on one viewport/layout
   authority. Derive line positions from the text galley, not independently sized
   labels or a second scroll area. Long code lines scroll horizontally; the gutter

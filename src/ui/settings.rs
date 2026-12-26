@@ -1,10 +1,14 @@
-//! Schema-driven presentation. Controls emit drafts; only commands persist them.
+//! Schema-driven presentation. Controls change the scope's draft; the app saves it.
 use super::{
     Workbench,
     widgets::{HeaderAction, panel_header},
 };
 use crate::{
-    app::{command::Command, settings::SettingsState, view_state::LanguageServerSummary},
+    app::{
+        command::Command,
+        settings::{SaveWhen, SettingsState, ThemeChoice},
+        view_state::LanguageServerSummary,
+    },
     icon,
 };
 use eframe::egui::{self, RichText, ScrollArea, TextEdit};
@@ -15,16 +19,14 @@ impl Workbench<'_> {
         if !self.view.settings.pending_quit {
             return;
         }
-        let dialog = super::dialog::Dialog::new("Unapplied settings").show(ctx, |ui| {
+        let dialog = super::dialog::Dialog::new("Unsaved settings").show(ctx, |ui| {
             ui.add(
-                egui::Label::new(
-                    "Settings drafts have not been applied. Quitting will discard them.",
-                )
-                .wrap(),
+                egui::Label::new("Some settings could not be saved. Quitting will discard them.")
+                    .wrap(),
             );
             ui.add(
                 egui::Label::new(
-                    "Reopen any previously edited project to apply its retained draft.",
+                    "They may belong to a project that was open earlier; reopen it to see them.",
                 )
                 .wrap(),
             );
@@ -67,7 +69,7 @@ impl Workbench<'_> {
             },
             HeaderAction {
                 glyph: icon::REFRESH,
-                tooltip: "Reload config from disk (cancel pending changes first)",
+                tooltip: "Reload config from disk",
                 command: Command::ReloadSettings,
                 enabled: true,
             },
@@ -82,8 +84,10 @@ impl Workbench<'_> {
                 let wide = ui.available_width() >= 600.0;
                 toolbar(ui, &mut self.view.settings, wide);
                 // The footer reserves space before category/results panels are allocated.
-                // No result list can push Apply or errors outside the editor viewport.
+                // No result list can push errors outside the editor viewport.
                 egui::TopBottomPanel::bottom("settings_footer")
+                    // Its height is only known after a frame; start tall enough.
+                    .default_height(30.0)
                     .resizable(false)
                     .frame(egui::Frame::NONE)
                     .show_inside(ui, |ui| {
@@ -120,7 +124,7 @@ impl Workbench<'_> {
                         });
                 }
                 egui::CentralPanel::default()
-                    // Keep rows (and a pending draft's edge) off the category divider.
+                    // Keep rows (and an unsaved value's edge) off the category divider.
                     .frame(egui::Frame::NONE.inner_margin(egui::Margin {
                         left: 12,
                         right: 0,
@@ -184,10 +188,14 @@ fn toolbar(ui: &mut egui::Ui, state: &mut SettingsState, wide: bool) {
         ui.separator();
         let pending = state.selected().pending();
         for (label, filter) in [
-            ("Modified".to_owned(), "@modified"),
-            (format!("Pending · {pending}"), "@pending"),
+            ("Changed".to_owned(), "@modified"),
+            (format!("Not saved · {pending}"), "@pending"),
         ] {
             let on = state.query.trim() == filter;
+            // Rare now that changes save themselves; no need to show a zero.
+            if filter == "@pending" && pending == 0 && !on {
+                continue;
+            }
             if crate::ui::widgets::selectable(ui, on, RichText::new(label).small()).clicked() {
                 state.query = if on { String::new() } else { filter.into() };
             }
@@ -352,14 +360,13 @@ fn row_tools(
     }
     let gear = ui.menu_button(icon::GEAR, |ui| {
         if ui.button("Remove Override (inherit)").clicked() {
-            state.selected_mut().draft.remove(setting.id);
+            state.selected_mut().change(setting.id, None, SaveWhen::Now);
             ui.close();
         }
         if ui.button("Set Built-in Default").clicked() {
             state
                 .selected_mut()
-                .draft
-                .insert(setting.id.into(), setting.default_value());
+                .change(setting.id, Some(setting.default_value()), SaveWhen::Now);
             ui.close();
         }
         if ui.button("Copy Setting ID").clicked() {
@@ -420,27 +427,52 @@ fn setting_row(ui: &mut egui::Ui, state: &mut SettingsState, setting: &Setting) 
             if !matches!(setting.control, Control::Bool) {
                 ui.label(RichText::new(setting.name).strong());
             }
-            let changed = control(ui, setting, &mut value);
-            if changed {
+            let theme = setting.id == "workbench.theme";
+            if !theme && let Some(when) = control(ui, setting, &mut value) {
                 state
                     .selected_mut()
-                    .draft
-                    .insert(setting.id.into(), value.clone());
+                    .change(setting.id, Some(value.clone()), when);
             }
-            if pending {
-                ui.label(RichText::new("Pending").small().color(colors.info));
+            if pending && !state.selected().saving() {
+                ui.label(RichText::new("Not saved").small().color(colors.warning));
             } else if modified {
-                ui.label(RichText::new("Modified").small().color(colors.muted));
+                ui.label(RichText::new("Changed").small().color(colors.muted));
+            }
+            if modified || pending {
+                let reset = ui.add(
+                    egui::Button::new(RichText::new("Reset").small().color(colors.info))
+                        .frame(false),
+                );
+                let reset = reset.on_hover_text(match state.scope {
+                    Scope::User => "Go back to the built-in value",
+                    Scope::Project => "Use your own value in this project",
+                });
+                if reset.clicked() {
+                    state.selected_mut().change(setting.id, None, SaveWhen::Now);
+                }
             }
             if reveal {
                 keep_open = row_tools(ui, state, setting, show_details, details_id);
             }
         });
         ui.add(egui::Label::new(RichText::new(setting.help).color(colors.muted)).wrap());
-        // The live value is only worth a line while a draft differs from it.
-        if pending {
+        if setting.id == "workbench.theme"
+            && let Some(choice) = theme_cards(ui, &value)
+        {
+            state.selected_mut().change(
+                setting.id,
+                Some(Value::Choice(choice.value().into())),
+                SaveWhen::Now,
+            );
+        }
+        if let Some(error) = state.selected().invalid.get(setting.id) {
+            let error = RichText::new(format!("{error} Still using {effective}."));
+            ui.add(egui::Label::new(error.small().color(colors.error)).wrap());
+        }
+        // A change here would otherwise seem to do nothing.
+        if state.scope == Scope::User && state.project.persisted.contains_key(setting.id) {
             ui.label(
-                RichText::new(format!("Draft: {value} · Live: {effective}"))
+                RichText::new(format!("This project uses {effective} instead."))
                     .small()
                     .color(colors.muted),
             );
@@ -469,18 +501,23 @@ fn setting_row(ui: &mut egui::Ui, state: &mut SettingsState, setting: &Setting) 
     );
     ui.data_mut(|data| data.insert_temp(reveal_id, (Some(row), keep_open)));
     if pending {
-        // A draft that is not live yet reads differently from a saved value.
+        // A value that is not in use yet reads differently from a saved one.
         ui.painter().vline(
             left - 6.0,
             top..=ui.cursor().top(),
-            egui::Stroke::new(2.0_f32, colors.info),
+            egui::Stroke::new(2.0_f32, colors.warning),
         );
     }
     ui.add_space(6.0);
     ui.separator();
 }
-fn control(ui: &mut egui::Ui, setting: &Setting, value: &mut Value) -> bool {
-    match (setting.control, value) {
+/// Draws the setting's control; a change says when it should be saved.
+fn control(ui: &mut egui::Ui, setting: &Setting, value: &mut Value) -> Option<SaveWhen> {
+    let when = match setting.control {
+        Control::Number(..) | Control::Text(_) => SaveWhen::AfterPause,
+        Control::Bool | Control::Choice(_) => SaveWhen::Now,
+    };
+    let changed = match (setting.control, value) {
         (Control::Number(min, max), Value::Number(value)) => ui
             .add(egui::DragValue::new(value).range(min..=max).speed(0.1))
             .on_hover_text(setting.name)
@@ -496,7 +533,7 @@ fn control(ui: &mut egui::Ui, setting: &Setting, value: &mut Value) -> bool {
                 if let Some(choice) = picked {
                     *value = choice.into();
                 }
-                return picked.is_some();
+                return picked.map(|_| when);
             }
             let before = value.clone();
             egui::ComboBox::from_id_salt("value")
@@ -521,49 +558,149 @@ fn control(ui: &mut egui::Ui, setting: &Setting, value: &mut Value) -> bool {
             .on_hover_text(setting.help)
             .changed(),
         _ => false,
-    }
+    };
+    changed.then_some(when)
 }
-fn footer(ui: &mut egui::Ui, state: &mut SettingsState) -> Option<Command> {
-    let colors = crate::ui::theme::palette(ui.visuals());
-    let pending = state.selected().pending();
-    let can_save = pending > 0 && state.selected().path.is_some();
-    let mut command = None;
+const CARD: egui::Vec2 = egui::vec2(124.0, 78.0);
+
+/// The themes as small pictures of the workbench, drawn from their own palettes.
+fn theme_cards(ui: &mut egui::Ui, value: &Value) -> Option<ThemeChoice> {
+    let current = match value {
+        Value::Choice(value) => value.as_str(),
+        _ => "",
+    };
+    let mut picked = None;
     ui.add_space(4.0);
     ui.horizontal_wrapped(|ui| {
-        if ui
-            .add_enabled(
-                can_save,
-                egui::Button::new(RichText::new("Apply").color(if can_save {
-                    colors.on_accent
-                } else {
-                    colors.disabled_fg
-                }))
-                .fill(if can_save {
-                    colors.accent
-                } else {
-                    colors.disabled_bg
-                }),
-            )
-            .clicked()
-        {
-            command = Some(Command::ApplySettings);
+        ui.spacing_mut().item_spacing = egui::vec2(10.0, 8.0);
+        for choice in ThemeChoice::ALL {
+            let selected = choice.value() == current;
+            if theme_card(ui, choice, selected).clicked() && !selected {
+                picked = Some(choice);
+            }
         }
-        if ui
-            .add_enabled(pending > 0, egui::Button::new("Cancel"))
-            .clicked()
-        {
-            state.selected_mut().draft = state.selected().persisted.clone();
-        }
-        ui.label(
-            RichText::new(match pending {
-                0 => "No pending changes".to_owned(),
-                1 => "1 pending change".to_owned(),
-                n => format!("{n} pending changes"),
-            })
-            .small()
-            .color(colors.muted),
-        );
     });
+    ui.add_space(4.0);
+    picked
+}
+
+fn theme_card(ui: &mut egui::Ui, choice: ThemeChoice, selected: bool) -> egui::Response {
+    use super::theme::{Theme, palette};
+    const LABEL: f32 = 20.0;
+    let colors = palette(ui.visuals());
+    let size = CARD + egui::vec2(0.0, LABEL);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+    let picture = egui::Rect::from_min_size(rect.min, CARD);
+    let painter = ui.painter();
+    match choice {
+        ThemeChoice::Dark => theme_picture(painter, picture, Theme::Dark),
+        ThemeChoice::Light => theme_picture(painter, picture, Theme::Light),
+        ThemeChoice::HighContrast => theme_picture(painter, picture, Theme::HighContrast),
+        ThemeChoice::System => {
+            let (left, right) = picture.split_left_right_at_fraction(0.5);
+            theme_picture(&painter.with_clip_rect(left), picture, Theme::Light);
+            theme_picture(&painter.with_clip_rect(right), picture, Theme::Dark);
+        }
+    }
+    let (width, edge) = if selected || response.has_focus() {
+        (2.0_f32, colors.lamp_line)
+    } else if response.hovered() {
+        (1.0, colors.muted)
+    } else {
+        (1.0, colors.float_border)
+    };
+    painter.rect_stroke(
+        picture,
+        super::theme::CONTROL_RADIUS,
+        egui::Stroke::new(width, edge),
+        egui::StrokeKind::Inside,
+    );
+    painter.text(
+        egui::pos2(rect.center().x, rect.bottom()),
+        egui::Align2::CENTER_BOTTOM,
+        choice.label(),
+        egui::FontId::proportional(12.0),
+        if selected { colors.text } else { colors.muted },
+    );
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(
+            egui::WidgetType::RadioButton,
+            ui.is_enabled(),
+            selected,
+            choice.label(),
+        )
+    });
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// A list pane and an editor pane with a few lines of code, in `theme`.
+fn theme_picture(painter: &egui::Painter, rect: egui::Rect, theme: super::theme::Theme) {
+    let colors = theme.palette();
+    let syntax = super::theme::syntax_palette(theme.scheme());
+    painter.rect_filled(rect, super::theme::CONTROL_RADIUS, colors.canvas);
+    let inner = rect.shrink(6.0);
+    let list = egui::Rect::from_min_size(inner.min, egui::vec2(32.0, inner.height()));
+    let editor = egui::Rect::from_min_max(egui::pos2(list.right() + 4.0, inner.top()), inner.max);
+    let edge = egui::Stroke::new(1.0_f32, colors.border);
+    for (pane, lines) in [
+        (
+            list,
+            &[
+                (0.70, colors.lamp),
+                (0.95, colors.muted),
+                (0.60, colors.muted),
+            ][..],
+        ),
+        (
+            editor,
+            &[
+                (0.35, syntax.keyword),
+                (0.70, syntax.function),
+                (0.52, syntax.string),
+                (0.30, syntax.type_name),
+            ][..],
+        ),
+    ] {
+        painter.rect(pane, 4, colors.bg, edge, egui::StrokeKind::Inside);
+        for (row, (share, color)) in lines.iter().enumerate() {
+            let start = pane.min + egui::vec2(6.0, 9.0 + row as f32 * 11.0);
+            let width = (pane.width() - 12.0) * share;
+            let line = egui::Rect::from_min_size(start, egui::vec2(width, 4.0));
+            painter.rect_filled(line, 2, *color);
+        }
+    }
+}
+
+/// Whether everything is saved, and what to do when something is not.
+fn footer(ui: &mut egui::Ui, state: &mut SettingsState) -> Option<Command> {
+    let colors = crate::ui::theme::palette(ui.visuals());
+    let config = state.selected();
+    let pending = config.pending();
+    let mut command = None;
+    let mut discard = false;
+    ui.add_space(4.0);
+    ui.horizontal_wrapped(|ui| {
+        let (text, color) = if config.saving() {
+            ("Saving…".to_owned(), colors.muted)
+        } else {
+            match pending {
+                0 => ("Changes save as you make them".to_owned(), colors.muted),
+                1 => ("1 change is not saved".to_owned(), colors.warning),
+                n => (format!("{n} changes are not saved"), colors.warning),
+            }
+        };
+        ui.label(RichText::new(text).small().color(color));
+        if pending > 0 && !config.saving() {
+            // An invalid value needs another value, not another attempt.
+            if config.error.is_some() && ui.small_button("Try Again").clicked() {
+                command = Some(Command::ApplySettings);
+            }
+            discard = ui.small_button("Discard").clicked();
+        }
+    });
+    if discard {
+        state.selected_mut().discard();
+    }
     ScrollArea::vertical()
         .id_salt("settings_diagnostics")
         .max_height(70.0)
@@ -684,7 +821,11 @@ mod tests {
                 },
                 |ctx| app.render_component(ctx, |workbench| workbench.editor(ctx)),
             );
-            for label in ["Apply", "Cancel", result_label.as_str(), "Font Size"] {
+            for label in [
+                "Changes save as you make them",
+                result_label.as_str(),
+                "Font Size",
+            ] {
                 let shape = output
                     .shapes
                     .iter()
@@ -694,7 +835,11 @@ mod tests {
                     })
                     .unwrap_or_else(|| panic!("missing {label} at width {width}"));
                 assert!(shape.pos.x >= 0.0 && shape.pos.x + shape.galley.size().x <= width);
-                assert!(shape.pos.y >= 0.0 && shape.pos.y + shape.galley.size().y <= 600.0);
+                let bottom = shape.pos.y + shape.galley.size().y;
+                assert!(
+                    shape.pos.y >= 0.0 && bottom <= 600.0,
+                    "{label} ends at {bottom}"
+                );
             }
         }
     }
@@ -776,30 +921,47 @@ mod tests {
     }
 
     #[test]
-    fn a_pending_draft_shows_draft_and_live_values() {
-        let setting = catalog()
-            .find(|setting| {
-                matches!(setting.control, Control::Bool) && setting.id.starts_with("editor.")
-            })
-            .expect("a boolean editor setting");
-        let (mut app, ctx) = open_settings(&format!("@id:{}", setting.id));
-        let live = match setting.default_value() {
-            Value::Bool(value) => value,
-            other => panic!("{other:?}"),
-        };
-        app.view
-            .settings
-            .user
-            .draft
-            .insert(setting.id.into(), Value::Bool(!live));
-        let output = frame(&mut app, &ctx, 900.0, vec![]);
-        let all = texts(&output);
-        assert!(all.iter().any(|text| text == "Pending"), "{all:?}");
+    fn a_refused_value_says_why_and_what_is_used_instead() {
+        let (mut app, ctx) = open_settings("@id:editor.font_size");
+        let config = &mut app.view.settings.user;
+        config.change("editor.font_size", Some(Value::Number(30.0)), SaveWhen::Now);
+        app.save_due_settings(&ctx);
+        let all = texts(&frame(&mut app, &ctx, 900.0, vec![]));
+        for expected in ["Not saved", "1 change is not saved", "Discard"] {
+            assert!(all.iter().any(|text| text == expected), "{all:?}");
+        }
         assert!(
-            all.iter()
-                .any(|text| text.starts_with("Draft:") && text.contains("Live:")),
+            all.iter().any(|text| text.ends_with("Still using 14.")),
             "{all:?}"
         );
+        let output = frame(&mut app, &ctx, 900.0, vec![]);
+        click(&mut app, &ctx, 900.0, label_position(&output, "Discard"));
+        assert_eq!(app.view.settings.user.pending(), 0);
+    }
+
+    #[test]
+    fn a_theme_card_is_picked_with_one_click_and_reset_undoes_it() {
+        for width in [300.0, 900.0] {
+            let (mut app, ctx) = open_settings("@id:workbench.theme");
+            let output = frame(&mut app, &ctx, width, vec![]);
+            for label in ["Night", "Day", "High Contrast", "Follow System"] {
+                assert!(label_position(&output, label).x < width);
+            }
+            let day = label_position(&output, "Day") - egui::vec2(0.0, 40.0);
+            click(&mut app, &ctx, width, day);
+            let config = &mut app.view.settings.user;
+            assert_eq!(
+                config.draft["workbench.theme"],
+                Value::Choice("light".into())
+            );
+            assert!(config.saving());
+            // As if it had been written; there is no settings file here.
+            config.persisted = config.draft.clone();
+            let output = frame(&mut app, &ctx, width, vec![]);
+            assert!(texts(&output).iter().any(|text| text == "Changed"));
+            click(&mut app, &ctx, width, label_position(&output, "Reset"));
+            assert!(app.view.settings.user.draft.is_empty());
+        }
     }
 
     #[cfg(not(feature = "language-server"))]

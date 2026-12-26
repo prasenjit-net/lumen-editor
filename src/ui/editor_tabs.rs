@@ -308,7 +308,12 @@ impl Workbench<'_> {
                                             }
                                         },
                                         "Close editor",
-                                        TabMarks { dirty: file.dirty, unpinned },
+                                        TabMarks {
+                                            dirty: file.dirty,
+                                            unpinned,
+                                            saved: !file.dirty
+                                                && self.view.reading.saved_tick(file.id).is_some(),
+                                        },
                                     );
                                     response.title.context_menu(|ui| {
                                         tab_menu(
@@ -411,7 +416,7 @@ impl Workbench<'_> {
                                         selected,
                                         &diff.path.display().to_string(),
                                         "Close diff editor",
-                                        TabMarks { dirty, unpinned: false },
+                                        TabMarks { dirty, ..Default::default() },
                                     );
                                     open_diff = response.select;
                                     close_diff = response.close;
@@ -429,7 +434,7 @@ impl Workbench<'_> {
                                         selected,
                                         "Settings",
                                         "Close Settings (drafts retained)",
-                                        TabMarks { dirty: false, unpinned: false },
+                                        TabMarks::default(),
                                     );
                                     open_settings = response.select;
                                     close_settings = response.close;
@@ -446,7 +451,7 @@ impl Workbench<'_> {
                                         selected,
                                         "Commit history of the repository",
                                         "Close History",
-                                        TabMarks { dirty: false, unpinned: false },
+                                        TabMarks::default(),
                                     );
                                     open_history = response.select;
                                     close_history = response.close;
@@ -476,7 +481,7 @@ impl Workbench<'_> {
                                                 .task_editors
                                                 .get(*id)
                                                 .is_some_and(|tab| tab.dirty()),
-                                            unpinned: false,
+                                            ..Default::default()
                                         },
                                     );
                                     if response.select {
@@ -891,11 +896,13 @@ fn tab_menu(
 }
 
 /// Per-tab state drawn on the title and close button.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct TabMarks {
     dirty: bool,
     /// Replaceable tab: the title is italic.
     unpinned: bool,
+    /// Just saved: a tick stands where the unsaved dot was, briefly.
+    saved: bool,
 }
 
 struct TabResponse {
@@ -969,17 +976,14 @@ fn tab(
                             // unsaved tab shows its dot until then. Its slot stays
                             // allocated either way, so tabs never shift.
                             egui::Button::new({
-                                let glyph = if marks.dirty && !hovered {
-                                    "●"
-                                } else {
-                                    icon::X
+                                let (glyph, color) = match marks {
+                                    _ if hovered => (icon::X, colors.text),
+                                    TabMarks { dirty: true, .. } => ("●", colors.lamp_line),
+                                    TabMarks { saved: true, .. } => (icon::CHECK, colors.success),
+                                    _ if selected => (icon::X, colors.text),
+                                    _ => (icon::X, egui::Color32::TRANSPARENT),
                                 };
-                                let visible = selected || hovered || marks.dirty;
-                                RichText::new(glyph).color(if visible {
-                                    colors.text
-                                } else {
-                                    egui::Color32::TRANSPARENT
-                                })
+                                RichText::new(glyph).color(color)
                             })
                             .frame(false),
                         )

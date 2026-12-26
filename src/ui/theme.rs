@@ -71,7 +71,6 @@ pub(crate) struct Palette {
     pub(crate) button_secondary_hover: Color32,
     pub(crate) button_secondary_pressed: Color32,
     /// A disabled control is neutral; it never keeps a faded semantic color.
-    pub(crate) disabled_bg: Color32,
     pub(crate) disabled_fg: Color32,
     pub(crate) checkbox_border: Color32,
     pub(crate) input: Color32,
@@ -143,7 +142,6 @@ impl Theme {
                 button_secondary: hex(0x282d37),
                 button_secondary_hover: hex(0x3c414b),
                 button_secondary_pressed: hex(0x1f232b),
-                disabled_bg: hex(0x1f232b),
                 disabled_fg: hex(0x6b7383),
                 checkbox_border: hex(0x6a7386),
                 input: hex(0x1f232b),
@@ -188,7 +186,6 @@ impl Theme {
                 button_secondary: hex(0xe6e9ee),
                 button_secondary_hover: hex(0xd0d3d8),
                 button_secondary_pressed: hex(0xcfd4dc),
-                disabled_bg: hex(0xf3f5f7),
                 disabled_fg: hex(0x858d9b),
                 checkbox_border: hex(0x788294),
                 input: hex(0xf3f5f7),
@@ -233,7 +230,6 @@ impl Theme {
                 button_secondary: hex(0x0c0c0c),
                 button_secondary_hover: hex(0x262626),
                 button_secondary_pressed: hex(0x404040),
-                disabled_bg: Color32::BLACK,
                 disabled_fg: hex(0x969696),
                 checkbox_border: Color32::WHITE,
                 input: hex(0x0c0c0c),
@@ -263,6 +259,11 @@ pub(crate) fn current(visuals: &egui::Visuals) -> Theme {
         Theme::Dark
     }
 }
+/// Wash behind the line holding the caret: the lamp, faint enough to read code on.
+pub(crate) fn current_line(colors: &Palette) -> Color32 {
+    colors.lamp.gamma_multiply(0.09)
+}
+
 /// Color of a Git status letter in change rows; reuses the semantic palette.
 pub(crate) fn change_color(colors: &Palette, marker: char) -> Color32 {
     match marker {
@@ -640,6 +641,27 @@ mod tests {
                 );
             }
             assert_eq!(current(&visuals(theme)), theme);
+        }
+    }
+
+    /// The caret's line keeps code, its number and the notes after it readable.
+    #[test]
+    fn the_current_line_wash_keeps_its_text_readable_in_every_theme() {
+        for theme in [Theme::Dark, Theme::Light, Theme::HighContrast] {
+            let colors = theme.palette();
+            let line = colors.bg.blend(current_line(&colors));
+            assert_ne!(line, colors.bg);
+            for (name, foreground) in [
+                ("text", colors.text),
+                ("line number", colors.lamp_text),
+                ("blame", colors.muted),
+                ("error", colors.error),
+                ("warning", colors.warning),
+                ("information", colors.info),
+            ] {
+                let ratio = contrast(foreground, line);
+                assert!(ratio >= 4.5, "{theme:?}: {name} on the line: {ratio:.2}");
+            }
         }
     }
 

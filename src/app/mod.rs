@@ -27,10 +27,11 @@ pub(crate) mod images;
 mod language_edits;
 mod language_services;
 pub(crate) mod native_agents;
-mod navigation;
+pub(crate) mod navigation;
 pub(crate) mod notices;
 pub(crate) mod output;
 pub(crate) mod preview;
+pub(crate) mod reading;
 pub(crate) mod repo_extras;
 mod safety;
 pub(crate) mod scroll_sync;
@@ -189,6 +190,7 @@ impl eframe::App for LumenApp {
         }
         self.editor.pin_touched();
         self.sync_project_settings();
+        self.save_due_settings(ctx);
         self.apply_workbench_settings(ctx);
         self.refresh_language_server_status(ctx);
         self.poll_language_server(ctx);
@@ -209,8 +211,8 @@ impl eframe::App for LumenApp {
         self.render_component(ctx, |workbench| workbench.terminal_panel(ctx));
         self.resize_terminal(self.view.terminal.rows, self.view.terminal.columns);
         self.render_component(ctx, |workbench| workbench.editor(ctx));
-        self.render_component(ctx, |workbench| workbench.palette(ctx));
-        self.render_component(ctx, |workbench| workbench.navigation_palette(ctx));
+        self.update_command_bar_symbols();
+        self.render_component(ctx, |workbench| workbench.command_bar(ctx));
         self.render_component(ctx, |workbench| workbench.language_navigation(ctx));
         self.render_component(ctx, |workbench| workbench.rename_prompt(ctx));
         self.render_component(ctx, |workbench| workbench.language_edit_preview(ctx));
@@ -249,6 +251,7 @@ impl eframe::App for LumenApp {
         self.poll_file_index(ctx);
         self.poll_source_control(ctx);
         self.poll_repo_extras(ctx);
+        self.update_line_marks(ctx);
         self.poll_clone(ctx);
         self.poll_launcher_job(ctx);
         self.poll_branches(ctx);

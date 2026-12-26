@@ -144,7 +144,7 @@ fn text_commands_do_not_open_for_image_tabs_and_closing_needs_no_prompt() {
     settle(&mut app, &ctx);
     app.open_find(false, &ctx);
     assert!(app.view.find.is_empty());
-    app.open_go_to_line();
+    app.open_go_to_line(&eframe::egui::Context::default());
     assert!(app.view.navigation.mode.is_none());
     let id = app.editor.files[0].id;
     app.request_close(id);

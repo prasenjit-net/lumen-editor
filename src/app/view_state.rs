@@ -52,9 +52,46 @@ pub(crate) struct DeletePrompt {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum NavigationMode {
-    QuickOpen,
-    GoToLine,
+    /// The one field for files, commands, symbols and lines; see [`BarScope`].
+    CommandBar,
     RecentFolders,
+}
+
+/// What the command bar lists, chosen by the first character typed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BarScope {
+    /// Files and commands.
+    Everything,
+    Commands,
+    Symbols,
+    Line,
+}
+
+impl BarScope {
+    pub(crate) fn prefix(self) -> &'static str {
+        match self {
+            Self::Everything => "",
+            Self::Commands => ">",
+            Self::Symbols => "@",
+            Self::Line => ":",
+        }
+    }
+
+    /// The scope of `query` and the text left to match.
+    pub(crate) fn parse(query: &str) -> (Self, &str) {
+        [Self::Commands, Self::Symbols, Self::Line]
+            .into_iter()
+            .find_map(|scope| Some((scope, query.strip_prefix(scope.prefix())?.trim())))
+            .unwrap_or((Self::Everything, query.trim()))
+    }
+}
+
+/// The open document's symbols, for the revision they were asked for.
+pub(crate) struct BarSymbols {
+    pub(crate) document: crate::model::DocumentId,
+    pub(crate) revision: u64,
+    /// `None` until the language server answers.
+    pub(crate) entries: Option<Result<Vec<LanguageLocation>, String>>,
 }
 
 #[derive(Default)]
@@ -75,6 +112,9 @@ pub(crate) struct NavigationView {
     pub(crate) recent_folders: Vec<PathBuf>,
     pub(crate) recent_warning: Option<String>,
     pub(crate) error: Option<String>,
+    pub(crate) symbols: Option<BarSymbols>,
+    /// The widget that had the keyboard before the bar opened.
+    pub(crate) previous_focus: Option<eframe::egui::Id>,
 }
 
 pub(crate) struct SaveConflict {
@@ -471,11 +511,6 @@ pub(crate) struct ViewState {
     pub(crate) explorer_clipboard: Option<ExplorerClipboard>,
     pub(crate) explorer_focused: bool,
     pub(crate) focus_editor: bool,
-    pub(crate) command_palette: bool,
-    pub(crate) command_palette_focus: bool,
-    pub(crate) palette_query: String,
-    pub(crate) palette_selected: usize,
-    pub(crate) palette_previous_focus: Option<eframe::egui::Id>,
     pub(crate) navigation: NavigationView,
     pub(crate) pending_goto: Option<(crate::model::DocumentId, usize)>,
     pub(crate) pending_problem_selection:
@@ -486,6 +521,7 @@ pub(crate) struct ViewState {
         std::collections::HashMap<crate::model::DocumentId, super::images::ImageViewState>,
     pub(crate) fold_tabs:
         std::collections::HashMap<crate::model::DocumentId, super::folding::FoldTabState>,
+    pub(crate) reading: super::reading::Reading,
     pub(crate) workspace_search: WorkspaceSearchView,
     pub(crate) source_control: SourceControlView,
     pub(crate) terminal: TerminalView,
@@ -643,11 +679,6 @@ impl Default for ViewState {
             explorer_clipboard: None,
             explorer_focused: false,
             focus_editor: false,
-            command_palette: false,
-            command_palette_focus: false,
-            palette_query: String::new(),
-            palette_selected: 0,
-            palette_previous_focus: None,
             navigation: NavigationView::default(),
             pending_goto: None,
             pending_problem_selection: None,
@@ -655,6 +686,7 @@ impl Default for ViewState {
             visual: Default::default(),
             image_views: Default::default(),
             fold_tabs: Default::default(),
+            reading: Default::default(),
             workspace_search: WorkspaceSearchView::default(),
             source_control: SourceControlView::default(),
             terminal: TerminalView::default(),

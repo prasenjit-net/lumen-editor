@@ -374,6 +374,23 @@ def _(g):
     g.seg((7.6, 13.2), (14.2, 13.2))
 
 
+@icon("SPOTLIGHT")
+def _(g):
+    # A hanging lamp and the pool of light under it.
+    g.seg((8, 1.4), (8, 3.6))
+    g.poly([(5.9, 3.4), (10.1, 3.4), (12.2, 7.4), (3.8, 7.4)])
+    g.seg((4.6, 9.4), (3, 13.6))
+    g.seg((8, 9.4), (8, 13.6))
+    g.seg((11.4, 9.4), (13, 13.6))
+
+
+@icon("DIFF")
+def _(g):
+    g.seg((8, 2.2), (8, 8.6))
+    g.seg((4.8, 5.4), (11.2, 5.4))
+    g.seg((4.8, 12.6), (11.2, 12.6))
+
+
 def build():
     names = list(icons)
     codes = {n: 0xE000 + i for i, n in enumerate(names)}

@@ -1,7 +1,7 @@
 //! Quick Open indexing/ranking and document-safe line navigation.
 use super::{
     LumenApp,
-    view_state::{NavigationMode, NavigationView},
+    view_state::{BarScope, BarSymbols, NavigationMode, NavigationView},
 };
 use crate::{
     model::DocumentId,
@@ -107,19 +107,72 @@ impl LumenApp {
         }
     }
 
-    pub(crate) fn open_quick_open(&mut self, ctx: &egui::Context) {
-        self.view.command_palette = false;
+    /// Open the command bar with `scope`'s prefix typed. Opening it again while it
+    /// is open only changes the scope.
+    pub(crate) fn open_command_bar(&mut self, scope: BarScope, ctx: &egui::Context) {
+        if self.view.navigation.mode.is_none() {
+            self.view.navigation.previous_focus = ctx.memory(|memory| memory.focused());
+            // Run Task entries list the tasks as they are on disk now.
+            self.refresh_tasks();
+        }
         let navigation = &mut self.view.navigation;
-        navigation.mode = Some(NavigationMode::QuickOpen);
-        navigation.query.clear();
+        navigation.mode = Some(NavigationMode::CommandBar);
+        navigation.query = scope.prefix().into();
         navigation.error = None;
         navigation.selected = 0;
         navigation.focus = true;
         navigation.matched_query = None;
+        navigation.symbols = None;
         self.ensure_file_index(ctx);
-        self.view
-            .navigation
-            .refresh(self.editor.workspace.as_deref());
+    }
+
+    /// Ask for the active document's symbols once the bar is on `@`, and again when
+    /// the document changed under it.
+    pub(crate) fn update_command_bar_symbols(&mut self) {
+        let navigation = &self.view.navigation;
+        if navigation.mode != Some(NavigationMode::CommandBar)
+            || BarScope::parse(&navigation.query).0 != BarScope::Symbols
+        {
+            return;
+        }
+        let Some((document, revision)) = self.editor.active().map(|file| (file.id, file.revision))
+        else {
+            self.view.navigation.symbols = None;
+            return;
+        };
+        if navigation
+            .symbols
+            .as_ref()
+            .is_some_and(|known| known.document == document && known.revision == revision)
+        {
+            return;
+        }
+        let entries = self.request_document_symbols().err().map(Err);
+        self.view.navigation.symbols = Some(BarSymbols {
+            document,
+            revision,
+            entries,
+        });
+    }
+
+    pub(crate) fn go_to_symbol(&mut self, index: usize) {
+        let position = self.view.navigation.symbols.as_ref().and_then(|symbols| {
+            let entries = symbols.entries.as_ref()?.as_ref().ok()?;
+            Some((symbols.document, entries.get(index)?.position))
+        });
+        let target = position.and_then(|(document, position)| {
+            let file = self.editor.active().filter(|file| file.id == document)?;
+            let byte = lumen_language_services::position_to_byte(&file.text, position).ok()?;
+            Some((document, byte))
+        });
+        if target.is_none() {
+            self.view.navigation.error = Some("The document changed; try again".into());
+            self.view.navigation.focus = true;
+            return;
+        }
+        self.view.pending_goto = target;
+        self.view.navigation.mode = None;
+        self.view.focus_editor = true;
     }
 
     /// Startup behaviour behind `workbench.reopen_last_folder` (off by default).
@@ -137,7 +190,6 @@ impl LumenApp {
     }
 
     pub(crate) fn open_recent_folder_picker(&mut self) {
-        self.view.command_palette = false;
         let navigation = &mut self.view.navigation;
         navigation.mode = Some(NavigationMode::RecentFolders);
         navigation.query.clear();
@@ -146,7 +198,7 @@ impl LumenApp {
         navigation.focus = true;
     }
 
-    pub(crate) fn open_go_to_line(&mut self) {
+    pub(crate) fn open_go_to_line(&mut self, ctx: &egui::Context) {
         if self
             .editor
             .active()
@@ -156,11 +208,7 @@ impl LumenApp {
             self.view.status = "Open an editor to go to a line".into();
             return;
         }
-        self.view.command_palette = false;
-        self.view.navigation.mode = Some(NavigationMode::GoToLine);
-        self.view.navigation.query.clear();
-        self.view.navigation.error = None;
-        self.view.navigation.focus = true;
+        self.open_command_bar(BarScope::Line, ctx);
     }
 
     pub(crate) fn go_to_line(&mut self, document: DocumentId, input: &str) {
@@ -234,7 +282,7 @@ impl LumenApp {
                 self.view.navigation.running = false;
             }
             Err(mpsc::TryRecvError::Empty) => {
-                if self.view.navigation.mode == Some(NavigationMode::QuickOpen) {
+                if self.view.navigation.mode == Some(NavigationMode::CommandBar) {
                     ctx.request_repaint_after(std::time::Duration::from_millis(75));
                 }
             }
@@ -394,7 +442,7 @@ fn is_subsequence(haystack: &str, query: &str) -> bool {
         .all(|needle| chars.by_ref().any(|ch| ch == needle))
 }
 
-fn parse_location(input: &str) -> Result<(usize, usize), &'static str> {
+pub(crate) fn parse_location(input: &str) -> Result<(usize, usize), &'static str> {
     let mut parts = input.trim().split(':');
     let line = parts
         .next()

@@ -35,6 +35,8 @@ pub struct DocumentSymbol {
     pub kind: u64,
     pub start: Position,
     pub end: Position,
+    /// First and last line (0-based) of the whole declaration, body included.
+    pub lines: (u32, u32),
     pub children: Vec<DocumentSymbol>,
 }
 
@@ -72,6 +74,10 @@ fn parse_symbol(value: &Value) -> Result<DocumentSymbol, IncomingError> {
         .or_else(|| object.get("range"))
         .and_then(Value::as_object)
         .ok_or(IncomingError::InvalidPayload)?;
+    let whole = object
+        .get("range")
+        .and_then(Value::as_object)
+        .unwrap_or(range);
     let children = object
         .get("children")
         .and_then(Value::as_array)
@@ -83,6 +89,10 @@ fn parse_symbol(value: &Value) -> Result<DocumentSymbol, IncomingError> {
         kind,
         start: parse_position(range.get("start"))?,
         end: parse_position(range.get("end"))?,
+        lines: (
+            parse_position(whole.get("start"))?.line,
+            parse_position(whole.get("end"))?.line,
+        ),
         children,
     })
 }

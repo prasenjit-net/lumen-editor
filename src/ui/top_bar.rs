@@ -413,7 +413,7 @@ impl Workbench<'_> {
             egui::FontId::proportional(15.0),
             ink,
         );
-        let shortcut = super::shortcut::primary("Shift+P");
+        let shortcut = super::shortcut::primary("K");
         if rect.width() >= COMMAND_BAR_MIN {
             let mut end = rect.right() - 10.0;
             if rect.width() > 260.0 {
@@ -437,9 +437,9 @@ impl Workbench<'_> {
             ui.painter()
                 .galley(egui::pos2(rect.left() + 28.0, top), hint, ink);
         }
-        let response = response.on_hover_text(format!("Command Palette ({shortcut})"));
+        let response = response.on_hover_text(format!("Search files and commands ({shortcut})"));
         if widgets::named(response, true, "Search files and commands").clicked() {
-            self.command(Command::Palette);
+            self.command(Command::SearchEverything);
         }
     }
 
@@ -832,7 +832,10 @@ mod tests {
         let ctx = context();
         let mut app = LumenApp::default();
         click(&mut app, &ctx, "Search files and commands");
-        assert!(app.view.command_palette);
+        assert_eq!(
+            app.view.navigation.mode,
+            Some(crate::app::view_state::NavigationMode::CommandBar)
+        );
     }
 
     #[test]
