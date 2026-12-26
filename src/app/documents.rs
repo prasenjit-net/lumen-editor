@@ -242,6 +242,7 @@ impl LumenApp {
                 self.view.save_conflict = None;
                 self.view.status = "Saved".into();
                 self.settings_file_saved(&path);
+                self.note_saved(saved_document);
                 self.notify_language_document_saved(saved_document);
             }
             Err(error)
@@ -330,6 +331,7 @@ impl LumenApp {
                 self.remember_recent_file(&conflict.path);
                 self.view.status = "External version overwritten by explicit request".into();
                 self.settings_file_saved(&conflict.path);
+                self.note_saved(saved_document);
                 self.notify_language_document_saved(saved_document);
             }
             Err(error) => {

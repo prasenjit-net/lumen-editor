@@ -1,5 +1,5 @@
 //! Clickable path breadcrumbs above the editor text.
-use super::Workbench;
+use super::{Workbench, widgets};
 use crate::{
     app::command::Command,
     icon,
@@ -9,10 +9,18 @@ use eframe::egui::{self, FontId, RichText};
 
 const FONT_SIZE: f32 = 11.0;
 const LEFT_INSET: f32 = 10.0;
-/// Gap between the floating Preview button and the pane edges; the right
-/// margin also clears the editor's vertical scrollbar.
-const PREVIEW_MARGIN: egui::Vec2 = egui::vec2(18.0, 8.0);
-const PREVIEW_GLYPH_SIZE: f32 = 15.0;
+/// Buttons at the row's right edge.
+const ACTION: egui::Vec2 = egui::vec2(24.0, 22.0);
+const ACTION_GLYPH: f32 = 13.0;
+const RIGHT_INSET: f32 = 6.0;
+
+/// One button at the end of the row.
+struct Action {
+    glyph: &'static str,
+    name: String,
+    on: bool,
+    command: Command,
+}
 
 impl Workbench<'_> {
     /// Directories reveal themselves in the Explorer; the file opens the symbol
@@ -20,11 +28,8 @@ impl Workbench<'_> {
     /// into an ellipsis before the file name ever truncates.
     pub(super) fn breadcrumb_bar(&mut self, ui: &mut egui::Ui, index: usize) {
         let colors = crate::ui::theme::palette(ui.visuals());
-        // Below the tab strip: where this pane's content begins.
-        let content_top = ui.cursor().top();
         let file = &self.editor.files[index];
-        let views = file.alternate_views();
-        let document = file.id;
+        let actions = self.editor_actions(index);
         let crumbs = breadcrumbs::crumbs(
             self.editor.workspace.as_deref(),
             file.path.as_deref(),
@@ -50,11 +55,27 @@ impl Workbench<'_> {
             &widths,
             separator,
             ellipsis,
-            (ui.available_width() - 2.0 * LEFT_INSET).max(0.0),
+            (ui.available_width()
+                - 2.0 * LEFT_INSET
+                - RIGHT_INSET
+                - actions.len() as f32 * ACTION.x)
+                .max(0.0),
         );
         let symbols_reason = self.palette_disabled_reason(&Command::ShowDocumentSymbols);
         let mut command = None;
         ui.horizontal(|ui| {
+            ui.set_min_height(ACTION.y);
+            let row = ui.max_rect();
+            let mut right = row.right() - RIGHT_INSET;
+            for action in actions.into_iter().rev() {
+                let slot =
+                    egui::Rect::from_min_size(egui::pos2(right - ACTION.x, row.top()), ACTION);
+                right = slot.left();
+                if action_button(ui, slot, &action) {
+                    command = Some(action.command);
+                }
+            }
+            ui.set_max_width((right - row.left()).max(0.0));
             ui.add_space(LEFT_INSET);
             ui.spacing_mut().item_spacing.x = 2.0;
             let caret = |ui: &mut egui::Ui| {
@@ -85,7 +106,8 @@ impl Workbench<'_> {
                 });
                 if crumb.is_file {
                     let enabled = symbols_reason.is_none();
-                    let response = ui.add_enabled(enabled, egui::Button::new(text).frame(false));
+                    let response =
+                        ui.add_enabled(enabled, egui::Button::new(text).frame(false).truncate());
                     let response = if enabled {
                         response.on_hover_text("Go to Symbol in Editor")
                     } else {
@@ -107,62 +129,95 @@ impl Workbench<'_> {
                 }
             }
         });
-        for (slot, view) in views.into_iter().enumerate() {
-            if self.view_button(ui, document, view, slot, content_top) {
-                command = Some(match view {
-                    AlternateView::Preview(_) => Command::OpenPreview(document),
-                    AlternateView::Visual(_) => Command::OpenVisualEditor(document),
-                });
-            }
-        }
         if let Some(command) = command {
             self.command(command);
         }
     }
 
-    /// Floating alternate-view button at the pane's top-right corner, sized like
-    /// the workbench panel toggles; further views stack to its left. Returns
-    /// whether it was clicked.
-    fn view_button(
-        &self,
-        ui: &egui::Ui,
-        document: crate::model::DocumentId,
-        view: AlternateView,
-        slot: usize,
-        content_top: f32,
-    ) -> bool {
-        let (glyph, tooltip) = match view {
-            AlternateView::Preview(_) => (icon::PREVIEW, "Open Preview (Cmd/Ctrl+Shift+V)"),
-            AlternateView::Visual(_) => (icon::TABLE, "Open Visual Editor"),
-        };
-        let colors = crate::ui::theme::palette(ui.visuals());
-        let (toggle_width, toggle_height) = (26.0_f32, 22.0_f32);
-        // Padding around the glyph so the bordered button reads as a control.
-        let (width, height) = (toggle_width + 6.0, toggle_height + 4.0);
-        let pane = ui.max_rect();
-        let position = egui::pos2(
-            pane.right() - PREVIEW_MARGIN.x - width - slot as f32 * (width + 4.0),
-            content_top + PREVIEW_MARGIN.y,
-        );
-        egui::Area::new(egui::Id::new(("view-button", document, slot)))
-            .order(egui::Order::Middle)
-            .fixed_pos(position)
-            .show(ui.ctx(), |ui| {
-                let response = ui.add(
-                    egui::Button::new(
-                        RichText::new(glyph)
-                            .size(PREVIEW_GLYPH_SIZE)
-                            .color(colors.text),
-                    )
-                    .fill(colors.input)
-                    .stroke(egui::Stroke::new(1.0_f32, colors.float_border))
-                    .corner_radius(crate::ui::theme::CONTROL_RADIUS)
-                    .min_size(egui::vec2(width, height)),
-                );
-                response.on_hover_text(tooltip).clicked()
+    /// Buttons for the document at `index`, left to right. The ones every text
+    /// file has stay at the edge, so they never move between files.
+    fn editor_actions(&self, index: usize) -> Vec<Action> {
+        let file = &self.editor.files[index];
+        let mut actions: Vec<_> = file
+            .alternate_views()
+            .into_iter()
+            .map(|view| match view {
+                AlternateView::Preview(_) => Action {
+                    glyph: icon::PREVIEW,
+                    name: with_shortcut("Open Preview", &Command::OpenActivePreview),
+                    on: false,
+                    command: Command::OpenPreview(file.id),
+                },
+                AlternateView::Visual(_) => Action {
+                    glyph: icon::TABLE,
+                    name: "Open Visual Editor".into(),
+                    on: false,
+                    command: Command::OpenVisualEditor(file.id),
+                },
             })
-            .inner
+            .collect();
+        if file.is_image() {
+            return actions;
+        }
+        if let Some(path) = &file.path
+            && self
+                .view
+                .source_control
+                .repositories
+                .iter()
+                .any(|repo| crate::app::agent_panel::changed_file_diff(repo, path).is_some())
+        {
+            actions.push(Action {
+                glyph: icon::DIFF,
+                name: "Show Changes".into(),
+                on: false,
+                command: Command::ShowFileChanges(path.clone()),
+            });
+        }
+        actions.push(Action {
+            glyph: icon::MAGNIFYING_GLASS,
+            name: with_shortcut("Find in File", &Command::Find),
+            on: self.view.find.get(&file.id).is_some_and(|find| find.open),
+            command: Command::Find,
+        });
+        actions.push(Action {
+            glyph: icon::SPOTLIGHT,
+            name: with_shortcut("Spotlight Current Function", &Command::ToggleSpotlight),
+            on: self.view.reading.spotlight,
+            command: Command::ToggleSpotlight,
+        });
+        actions
     }
+}
+
+fn with_shortcut(name: &str, command: &Command) -> String {
+    format!("{name} ({})", super::palette::command_shortcut(command))
+}
+
+fn action_button(ui: &mut egui::Ui, slot: egui::Rect, action: &Action) -> bool {
+    let colors = crate::ui::theme::palette(ui.visuals());
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .id_salt(("editor-action", action.glyph))
+            .max_rect(slot),
+    );
+    let response =
+        widgets::tool_button(&mut child, action.on, 0.0, |ui| {
+            ui.add_sized(
+                slot.size(),
+                egui::Button::new(RichText::new(action.glyph).size(ACTION_GLYPH).color(
+                    if action.on {
+                        colors.lamp_text
+                    } else {
+                        colors.muted
+                    },
+                ))
+                .frame(false),
+            )
+        });
+    widgets::named(response, true, &action.name)
+        .on_hover_text(&action.name)
+        .clicked()
 }
 
 #[cfg(test)]
@@ -261,6 +316,39 @@ mod tests {
             Some(ExplorerSelection::Directory(path)) if path == &f.root.join("src/ui")
         ));
         assert_eq!(f.app.editor.files[0].text, "fn a() {}\n", "no edits");
+        let _ = std::fs::remove_dir_all(&f.root);
+    }
+
+    #[test]
+    fn the_buttons_keep_to_the_right_edge_and_spotlight_toggles() {
+        let mut f = fixture("actions");
+        for width in [220.0, 640.0, 1440.0] {
+            let output = settle(&mut f, width);
+            let spotlight = text_rect(&output, crate::icon::SPOTLIGHT).expect("spotlight");
+            let find = text_rect(&output, crate::icon::MAGNIFYING_GLASS).expect("find");
+            let file = text_rect(&output, "a.rs").expect("file name");
+            assert!(width - spotlight.right() < 40.0, "{width}: {spotlight:?}");
+            assert!(file.right() <= find.left() && find.right() <= spotlight.left());
+            assert!(
+                text_rect(&output, crate::icon::DIFF).is_none(),
+                "nothing has changed"
+            );
+        }
+        let output = settle(&mut f, 1440.0);
+        let target = text_rect(&output, crate::icon::SPOTLIGHT).unwrap().center();
+        for pressed in [true, false] {
+            let events = vec![
+                egui::Event::PointerMoved(target),
+                egui::Event::PointerButton {
+                    pos: target,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ];
+            frame(&mut f.app, &f.ctx, 1440.0, events);
+        }
+        assert!(f.app.view.reading.spotlight);
         let _ = std::fs::remove_dir_all(&f.root);
     }
 

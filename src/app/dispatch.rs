@@ -473,6 +473,9 @@ impl LumenApp {
             Command::Quit => self.request_quit(ctx),
             Command::SearchEverything => self.open_command_bar(BarScope::Everything, ctx),
             Command::Palette => self.open_command_bar(BarScope::Commands, ctx),
+            Command::ToggleSpotlight => self.toggle_spotlight(),
+            Command::ToggleFocusMode => self.toggle_focus_mode(ctx),
+            Command::ShowFileChanges(path) => self.show_file_changes(&path, ctx),
             Command::ToggleSidebar => self.view.sidebar_visible = !self.view.sidebar_visible,
             Command::Welcome => {
                 self.view.status = format!(

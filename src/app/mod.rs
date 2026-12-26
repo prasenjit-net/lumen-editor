@@ -31,6 +31,7 @@ pub(crate) mod navigation;
 pub(crate) mod notices;
 pub(crate) mod output;
 pub(crate) mod preview;
+pub(crate) mod reading;
 pub(crate) mod repo_extras;
 mod safety;
 pub(crate) mod scroll_sync;
@@ -249,6 +250,7 @@ impl eframe::App for LumenApp {
         self.poll_file_index(ctx);
         self.poll_source_control(ctx);
         self.poll_repo_extras(ctx);
+        self.update_line_marks(ctx);
         self.poll_clone(ctx);
         self.poll_launcher_job(ctx);
         self.poll_branches(ctx);

@@ -263,6 +263,11 @@ pub(crate) fn current(visuals: &egui::Visuals) -> Theme {
         Theme::Dark
     }
 }
+/// Wash behind the line holding the caret: the lamp, faint enough to read code on.
+pub(crate) fn current_line(colors: &Palette) -> Color32 {
+    colors.lamp.gamma_multiply(0.09)
+}
+
 /// Color of a Git status letter in change rows; reuses the semantic palette.
 pub(crate) fn change_color(colors: &Palette, marker: char) -> Color32 {
     match marker {
@@ -640,6 +645,27 @@ mod tests {
                 );
             }
             assert_eq!(current(&visuals(theme)), theme);
+        }
+    }
+
+    /// The caret's line keeps code, its number and the notes after it readable.
+    #[test]
+    fn the_current_line_wash_keeps_its_text_readable_in_every_theme() {
+        for theme in [Theme::Dark, Theme::Light, Theme::HighContrast] {
+            let colors = theme.palette();
+            let line = colors.bg.blend(current_line(&colors));
+            assert_ne!(line, colors.bg);
+            for (name, foreground) in [
+                ("text", colors.text),
+                ("line number", colors.lamp_text),
+                ("blame", colors.muted),
+                ("error", colors.error),
+                ("warning", colors.warning),
+                ("information", colors.info),
+            ] {
+                let ratio = contrast(foreground, line);
+                assert!(ratio >= 4.5, "{theme:?}: {name} on the line: {ratio:.2}");
+            }
         }
     }
 

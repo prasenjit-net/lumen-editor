@@ -65,6 +65,12 @@ pub(crate) const SCHEMA: SectionSchema = SectionSchema {
             "Draw vertical guides at each indentation step, emphasising the caret's block.",
             "indentation lines vertical rulers",
         ),
+        display_toggle(
+            "editor.line_blame",
+            "Who Changed the Line",
+            "After the caret rests on a line, note who last changed it and in which commit.",
+            "git blame author annotation inline",
+        ),
         Setting {
             id: "editor.auto_indent",
             default: DefaultValue::Bool(true),

@@ -65,6 +65,8 @@ pub(crate) enum LanguageRequestKind {
     Hover,
     Definition,
     Symbols,
+    /// Function extents for Spotlight; silent, unlike `Symbols`.
+    Outline,
     SemanticTokens,
     Completion,
     SignatureHelp,
@@ -132,15 +134,32 @@ impl LumenApp {
         {
             return Err("No language server provides symbols for this document".into());
         }
+        if self.send_symbols_request(LanguageRequestKind::Symbols) {
+            Ok(())
+        } else {
+            Err("The language server is not ready for this document".into())
+        }
+    }
+
+    /// Asks for the active document's functions in the background; false when
+    /// the server is not ready for this revision yet.
+    pub(super) fn request_outline(&mut self) -> bool {
+        self.language_server_capabilities
+            .as_ref()
+            .is_some_and(|capabilities| capabilities.document_symbols)
+            && self.send_symbols_request(LanguageRequestKind::Outline)
+    }
+
+    fn send_symbols_request(&mut self, kind: LanguageRequestKind) -> bool {
         let Some((document_id, revision, uri, server_version)) = self.active_synced_document()
         else {
-            return Err("The language server is not ready for this document".into());
+            return false;
         };
         let stamp = self.request_stamp(document_id, revision, server_version, uri.clone());
         let request_id = self.language_server_requests.register(stamp);
         let message = lsp::document_symbols_request(request_id, &uri);
-        self.send_language_request(request_id, LanguageRequestKind::Symbols, &message);
-        Ok(())
+        self.send_language_request(request_id, kind, &message);
+        true
     }
 
     pub(crate) fn open_language_location(&mut self, index: usize) {
@@ -1227,7 +1246,7 @@ impl LumenApp {
                     LanguageRequestKind::References => Some("Finding references…"),
                     LanguageRequestKind::Formatting => Some("Formatting…"),
                     LanguageRequestKind::Rename => Some("Computing rename…"),
-                    LanguageRequestKind::SemanticTokens => None,
+                    LanguageRequestKind::SemanticTokens | LanguageRequestKind::Outline => None,
                 } {
                     self.view.status = status.into();
                 }
@@ -1286,6 +1305,7 @@ impl LumenApp {
                 self.apply_location_response(message, "Go to Definition", true)
             }
             LanguageRequestKind::Symbols => self.apply_document_symbols_response(message),
+            LanguageRequestKind::Outline => self.apply_outline_response(message),
             LanguageRequestKind::SemanticTokens => self.apply_semantic_tokens_response(message),
             LanguageRequestKind::Completion => {
                 self.apply_completion_response(message, request.caret)
@@ -1358,6 +1378,22 @@ impl LumenApp {
 
     /// Symbols belong to the command bar. An answer that arrives after it closed,
     /// or for another document, is dropped.
+    /// The request's stamp still matched, so the reply is for the active
+    /// document as it is now.
+    fn apply_outline_response(&mut self, message: &serde_json::Value) {
+        let Some((document, revision)) = self.editor.active().map(|file| (file.id, file.revision))
+        else {
+            return;
+        };
+        let mut functions = Vec::new();
+        if let Ok(symbols) =
+            lumen_language_services::incoming::parse_document_symbols_response(message)
+        {
+            collect_functions(&symbols, &mut functions);
+        }
+        self.set_document_functions(document, revision, functions);
+    }
+
     fn apply_document_symbols_response(&mut self, message: &serde_json::Value) {
         let Some((document, path)) = self
             .editor
@@ -1400,6 +1436,19 @@ impl LumenApp {
         navigation.selected = 0;
         navigation.locations = locations;
         self.view.status = format!("{} locations", navigation.locations.len());
+    }
+}
+
+/// 1-based lines of every method (6), constructor (9) and function (12).
+fn collect_functions(
+    symbols: &[lumen_language_services::incoming::DocumentSymbol],
+    output: &mut Vec<std::ops::Range<usize>>,
+) {
+    for symbol in symbols {
+        if matches!(symbol.kind, 6 | 9 | 12) {
+            output.push(symbol.lines.0 as usize + 1..symbol.lines.1 as usize + 2);
+        }
+        collect_functions(&symbol.children, output);
     }
 }
 

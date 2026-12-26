@@ -13,6 +13,7 @@ mod dialog;
 mod dialogs;
 mod editor;
 mod editor_find;
+mod editor_marks;
 mod editor_menu;
 mod editor_shared;
 mod editor_split;

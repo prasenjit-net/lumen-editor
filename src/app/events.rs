@@ -170,6 +170,18 @@ impl LumenApp {
                 if ctx.input_mut(|input| input.consume_shortcut(&command_bar)) {
                     self.execute(Command::SearchEverything, ctx);
                 }
+                for (key, command) in [
+                    (egui::Key::L, Command::ToggleSpotlight),
+                    (egui::Key::Period, Command::ToggleFocusMode),
+                ] {
+                    let shortcut = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, key);
+                    // Shift+L belongs to the editor (Select All Occurrences).
+                    if ctx.input(|input| !input.modifiers.shift)
+                        && ctx.input_mut(|input| input.consume_shortcut(&shortcut))
+                    {
+                        self.execute(command, ctx);
+                    }
+                }
                 let quick_open =
                     egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::P);
                 if ctx.input_mut(|input| input.consume_shortcut(&quick_open)) {
@@ -301,6 +313,47 @@ impl LumenApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Shells use these keys (clear, kill line), so a focused terminal keeps them.
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn a_focused_terminal_keeps_the_keys_the_workbench_uses_elsewhere() {
+        for terminal_focused in [true, false] {
+            let ctx = egui::Context::default();
+            let mut app = LumenApp::default();
+            app.view.terminal.open = true;
+            for key in [egui::Key::L, egui::Key::Period, egui::Key::K] {
+                // Focus lapses after a frame that does not draw the terminal.
+                if terminal_focused {
+                    ctx.memory_mut(|memory| memory.request_focus(egui::Id::new("terminal_canvas")));
+                }
+                let modifiers = egui::Modifiers {
+                    ctrl: true,
+                    command: true,
+                    ..Default::default()
+                };
+                let mut left = false;
+                let input = egui::RawInput {
+                    modifiers,
+                    events: vec![egui::Event::Key {
+                        key,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers,
+                    }],
+                    ..Default::default()
+                };
+                let _ = ctx.run(input, |ctx| {
+                    app.handle_events(ctx);
+                    left |= ctx.input(|input| input.key_pressed(key));
+                });
+                assert_eq!(left, terminal_focused, "{key:?}");
+            }
+            assert_eq!(app.view.reading.focus.is_none(), terminal_focused);
+            assert_eq!(app.view.navigation.mode.is_none(), terminal_focused);
+        }
+    }
 
     #[test]
     fn control_backtick_toggles_the_terminal_even_when_its_canvas_is_focused() {

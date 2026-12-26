@@ -149,6 +149,13 @@ impl NativeMenu {
             &item(Command::GoToLine, "Go to Line/Column…", Code::KeyG, false),
             &item(Command::ToggleSidebar, "Toggle Sidebar", Code::KeyB, false),
             &item(
+                Command::ToggleSpotlight,
+                "Spotlight Current Function",
+                Code::KeyL,
+                false,
+            ),
+            &item(Command::ToggleFocusMode, "Focus Mode", Code::Period, false),
+            &item(
                 Command::ShowWorkspaceSearch,
                 "Find in Files…",
                 Code::KeyF,

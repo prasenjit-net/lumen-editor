@@ -471,6 +471,21 @@ impl TextGeometry {
         self.row_lines[row]
     }
 
+    /// The row showing `line` (1-based). A line hidden in a fold is represented by
+    /// the fold's header, and one past the end by the last row.
+    pub(crate) fn row_of_line(&self, line: usize) -> Option<usize> {
+        self.row_lines
+            .partition_point(|row| *row <= line)
+            .checked_sub(1)
+    }
+
+    /// First and last row showing any of `lines`; an empty range is one position.
+    pub(crate) fn rows_of_lines(&self, lines: &Range<usize>) -> Option<(usize, usize)> {
+        let first = self.row_of_line(lines.start)?;
+        let last = self.row_of_line(lines.end.saturating_sub(1).max(lines.start))?;
+        Some((first, last))
+    }
+
     /// The visual text of one row, without its newline.
     pub(crate) fn row_text(&self, row: usize) -> &str {
         let (start, _) = self.row_starts[row];

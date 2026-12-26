@@ -521,6 +521,7 @@ pub(crate) struct ViewState {
         std::collections::HashMap<crate::model::DocumentId, super::images::ImageViewState>,
     pub(crate) fold_tabs:
         std::collections::HashMap<crate::model::DocumentId, super::folding::FoldTabState>,
+    pub(crate) reading: super::reading::Reading,
     pub(crate) workspace_search: WorkspaceSearchView,
     pub(crate) source_control: SourceControlView,
     pub(crate) terminal: TerminalView,
@@ -685,6 +686,7 @@ impl Default for ViewState {
             visual: Default::default(),
             image_views: Default::default(),
             fold_tabs: Default::default(),
+            reading: Default::default(),
             workspace_search: WorkspaceSearchView::default(),
             source_control: SourceControlView::default(),
             terminal: TerminalView::default(),

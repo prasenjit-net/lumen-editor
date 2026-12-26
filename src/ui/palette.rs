@@ -151,6 +151,7 @@ impl Workbench<'_> {
                 | FormatDocument
                 | ShowSignatureHelp
                 | ShowDocumentSymbols
+                | ToggleSpotlight
         );
         if matches!(command, Save) && self.view.task_editors.active().is_some() {
             return None;
@@ -316,6 +317,8 @@ pub(super) fn command_shortcut(command: &Command) -> String {
         QuickOpen => "P",
         Palette => "Shift+P",
         SearchEverything => "K",
+        ToggleSpotlight => "L",
+        ToggleFocusMode => ".",
         GoToLine => "G",
         Find => "F",
         ShowWorkspaceSearch => "Shift+F",
@@ -440,6 +443,14 @@ fn palette_commands() -> Vec<(String, Command)> {
         ),
         (format!("{}  Go to File", icon::FILE), Command::QuickOpen),
         ("View: Keep Editor Open".into(), Command::PinActiveTab),
+        (
+            format!("{}  View: Spotlight Current Function", icon::SPOTLIGHT),
+            Command::ToggleSpotlight,
+        ),
+        (
+            format!("{}  View: Focus Mode", icon::FIT_SCREEN),
+            Command::ToggleFocusMode,
+        ),
         ("Go to Line/Column".into(), Command::GoToLine),
         ("Go to Definition".into(), Command::GoToDefinition),
         ("Show Hover".into(), Command::ShowHover),
