@@ -1,9 +1,14 @@
 //! Asynchronous, read-only Git status and diff requests.
+use super::undo::UndoStep;
 use super::{
     LumenApp,
+    command::Command,
+    notices::{NoticeDraft, Severity},
     view_state::{Activity, CommitDraft},
 };
-use crate::services::source_control::{DiffSide, GitComparison, GitSnapshot, SourceControlService};
+use crate::services::source_control::{
+    DiffSide, DiscardBackup, GitComparison, GitSnapshot, SourceControlService, UndoableCommit,
+};
 use crate::{app::view_state::ViewState, model::EditorState};
 use eframe::egui;
 use std::{
@@ -98,12 +103,19 @@ pub(super) enum GitResult {
     },
     Operation(Result<String, String>),
     Commit {
-        result: Result<String, String>,
+        root: PathBuf,
+        /// What was committed, and how to take it back when that is possible.
+        result: Result<(String, Option<UndoableCommit>), String>,
         message: String,
     },
     Revert {
+        root: PathBuf,
         paths: Vec<PathBuf>,
-        result: Result<String, String>,
+        result: Result<Option<DiscardBackup>, String>,
+    },
+    Undo {
+        step: UndoStep,
+        result: Result<(), String>,
     },
 }
 
@@ -614,16 +626,29 @@ impl LumenApp {
             prompt.error = Some("Wait for the current Git operation to finish".into());
             return;
         }
+        self.run_source_job(ctx, move |service| {
+            let result = service.revert_with_backup(&root, &paths);
+            GitResult::Revert {
+                root,
+                paths,
+                result,
+            }
+        });
+    }
+
+    /// Runs `work` as the one Git mutation. The caller has made sure none runs.
+    pub(super) fn run_source_job(
+        &mut self,
+        ctx: &egui::Context,
+        work: impl FnOnce(&dyn SourceControlService) -> GitResult + Send + 'static,
+    ) {
         self.source_control_job = None;
         self.view.source_control.loading = true;
         let service = self.source_control_service.clone();
         let worker_ctx = ctx.clone();
         let (sender, receiver) = mpsc::channel();
         std::thread::spawn(move || {
-            let result = service
-                .revert(&root, &paths)
-                .map(|_| "Discarded source-control changes".into());
-            let _ = sender.send(GitResult::Revert { paths, result });
+            let _ = sender.send(work(service.as_ref()));
             worker_ctx.request_repaint();
         });
         self.source_control_job = Some(SourceControlJob {
@@ -707,24 +732,39 @@ impl LumenApp {
             return;
         }
         self.view.source_control.commit_error = None;
-        let service = self.source_control_service.clone();
-        let worker_ctx = ctx.clone();
-        let (sender, receiver) = mpsc::channel();
-        std::thread::spawn(move || {
-            let result = service.commit(&root, &message, amend).map(|_| {
+        let staged = self.staged_file_count();
+        self.run_source_job(ctx, move |service| {
+            let result = service.commit(&root, &message, amend).map(|()| {
                 if amend {
-                    "Amended last commit".into()
+                    ("Amended last commit".into(), None)
                 } else {
-                    "Committed changes".into()
+                    let files = if staged == 1 { "file" } else { "files" };
+                    (
+                        format!("Committed {staged} {files}"),
+                        service.undoable_commit(&root),
+                    )
                 }
             });
-            let _ = sender.send(GitResult::Commit { result, message });
-            worker_ctx.request_repaint();
+            GitResult::Commit {
+                root,
+                result,
+                message,
+            }
         });
-        self.source_control_job = Some(SourceControlJob {
-            receiver,
-            mutating: true,
-        });
+    }
+
+    fn staged_file_count(&self) -> usize {
+        self.view
+            .source_control
+            .snapshot
+            .as_ref()
+            .map_or(0, |snapshot| {
+                snapshot
+                    .changes
+                    .iter()
+                    .filter(|change| change.is_staged())
+                    .count()
+            })
     }
 
     fn run_source_operation<F>(
@@ -918,14 +958,31 @@ impl LumenApp {
                     }
                 }
             }
-            Ok(GitResult::Commit { result, message }) => {
+            Ok(GitResult::Commit {
+                root,
+                result,
+                message,
+            }) => {
                 self.view.source_control.loading = false;
                 self.source_control_job = None;
                 self.reconcile_clean_documents();
                 self.invalidate_repo_extras();
                 match result {
-                    Ok(status) => {
-                        self.view.status = status;
+                    Ok((title, undoable)) => {
+                        let subject = message.lines().next().unwrap_or_default().to_owned();
+                        let mut notice = NoticeDraft::new(Severity::Success, title).detail(subject);
+                        if let Some(commit) = undoable {
+                            let undo = self.offer_undo(UndoStep::Commit {
+                                root,
+                                commit,
+                                message: message.clone(),
+                            });
+                            notice = notice.action("Undo", undo);
+                        }
+                        if self.can_push_after_commit() {
+                            notice = notice.action("Push", Command::PushSourceControl);
+                        }
+                        self.announce(notice.key("commit"));
                         if self.view.source_control.commit_message.trim() == message {
                             self.view.source_control.commit_message.clear();
                             self.view.source_control.amend_commit = false;
@@ -940,15 +997,36 @@ impl LumenApp {
                     }
                 }
             }
-            Ok(GitResult::Revert { paths, result }) => {
+            Ok(GitResult::Undo { step, result }) => {
+                self.view.source_control.loading = false;
+                self.source_control_job = None;
+                self.finish_git_undo(step, result, ctx);
+            }
+            Ok(GitResult::Revert {
+                root,
+                paths,
+                result,
+            }) => {
                 self.view.source_control.loading = false;
                 self.source_control_job = None;
                 match result {
-                    Ok(status) => {
+                    Ok(backup) => {
                         self.reload_reverted_documents(&paths);
                         close_diff_preview(&mut self.editor, &mut self.view);
                         self.view.source_control.revert_prompt = None;
-                        self.view.status = status;
+                        let what = match paths.as_slice() {
+                            [only] => crate::model::display_name(only),
+                            many => format!("{} files", many.len()),
+                        };
+                        let mut notice = NoticeDraft::new(
+                            Severity::Success,
+                            format!("Discarded changes to {what}"),
+                        );
+                        if let Some(backup) = backup {
+                            let undo = self.offer_undo(UndoStep::Discard { root, backup });
+                            notice = notice.action("Undo", undo);
+                        }
+                        self.announce(notice);
                         self.refresh_source_control(ctx);
                     }
                     Err(error) => {
@@ -969,6 +1047,17 @@ impl LumenApp {
                 ctx.request_repaint_after(Duration::from_millis(100));
             }
         }
+    }
+
+    /// A commit just made can go straight to an upstream that has nothing new.
+    fn can_push_after_commit(&self) -> bool {
+        self.view
+            .source_control
+            .snapshot
+            .as_ref()
+            .and_then(|snapshot| snapshot.upstream.as_ref())
+            .and_then(|upstream| upstream.ahead_behind)
+            .is_some_and(|(_, behind)| behind == 0)
     }
 
     fn finish_source_diff(
@@ -1069,7 +1158,7 @@ impl LumenApp {
         }
     }
 
-    fn reload_reverted_documents(&mut self, paths: &[PathBuf]) {
+    pub(super) fn reload_reverted_documents(&mut self, paths: &[PathBuf]) {
         let Some(root) = self
             .view
             .source_control

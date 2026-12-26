@@ -49,6 +49,14 @@ pub(crate) const SCHEMA: SectionSchema = SectionSchema {
             Control::Choice(&["compact", "roomy"]),
         ),
         appearance(
+            "workbench.quiet_results",
+            "Keep Routine Results Quiet",
+            "Report saves, pushes and other routine results in the status line only. Turn off to also get a notification.",
+            "notifications toast messages status feedback",
+            DefaultValue::Bool(true),
+            Control::Bool,
+        ),
+        appearance(
             "workbench.reduce_motion",
             "Reduce Motion",
             "Show hover, toggle and notification changes at once instead of fading them. Spinners still turn.",

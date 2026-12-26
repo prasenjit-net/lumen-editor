@@ -34,29 +34,15 @@ impl Workbench<'_> {
         };
         let lsp = self.view.language_server_status.as_ref().map(lsp_label);
         // A running Git operation takes the message slot; otherwise the newest
-        // notice, which fades out on its own.
+        // notice, which fades out on its own, and then any other running work.
         let now = ctx.input(|input| input.time);
-        let busy_op = self
-            .view
-            .source_control
-            .loading
-            .then_some(self.view.source_control.active_op)
-            .flatten();
-        let mut message_color = None;
-        let (message, message_opacity, message_glyph) = match busy_op {
-            Some(op) => (format!("{}…", op.progress()), 1.0, None),
-            None => match self.view.notices.status_line(now) {
-                Some((notice, opacity)) => {
-                    message_color = Some(super::notices::severity_color(&colors, notice.severity));
-                    (
-                        notice.text.clone(),
-                        opacity,
-                        super::notices::glyph(notice.severity),
-                    )
-                }
-                None => (String::new(), 1.0, None),
-            },
-        };
+        let work = self.running_work();
+        let source = &self.view.source_control;
+        let git_runs = source.loading && source.active_op.is_some();
+        let notice = (!git_runs)
+            .then(|| self.view.notices.status_line(now))
+            .flatten()
+            .map(|(notice, opacity)| (notice.text.clone(), notice.severity, opacity));
         TopBottomPanel::bottom("status")
             .exact_height(STATUS_HEIGHT)
             .show_separator_line(false)
@@ -116,24 +102,27 @@ impl Workbench<'_> {
                             |ui| {
                                 ui.scope(|ui| {
                                     ui.set_max_width((left - problems_width).max(0.0));
-                                    let ink = colors.text.gamma_multiply(message_opacity);
-                                    if busy_op.is_some() {
-                                        ui.add(egui::Spinner::new().size(12.0).color(colors.info));
-                                    } else if let Some(glyph) = message_glyph {
-                                        let tint = message_color.unwrap_or(colors.text);
+                                    self.running_work_item(ui, &work, notice.is_none());
+                                    let Some((message, severity, opacity)) = &notice else {
+                                        return;
+                                    };
+                                    let ink = colors.text.gamma_multiply(*opacity);
+                                    if let Some(glyph) = super::notices::glyph(*severity) {
+                                        let tint =
+                                            super::notices::severity_color(&colors, *severity);
                                         ui.label(
                                             RichText::new(glyph)
                                                 .size(TEXT)
-                                                .color(tint.gamma_multiply(message_opacity)),
+                                                .color(tint.gamma_multiply(*opacity)),
                                         );
                                     }
                                     ui.add(
                                         egui::Label::new(
-                                            RichText::new(&message).size(TEXT).color(ink),
+                                            RichText::new(message).size(TEXT).color(ink),
                                         )
                                         .truncate(),
                                     )
-                                    .on_hover_text(&message);
+                                    .on_hover_text(message);
                                 });
                                 if super::widgets::status_item(ui, |ui| {
                                     ui.add(

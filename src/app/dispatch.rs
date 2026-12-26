@@ -180,7 +180,23 @@ impl LumenApp {
                 super::output::clear_text_selection(ctx);
                 self.show_problems();
             }
+            Command::ShowTests => {
+                super::output::clear_text_selection(ctx);
+                self.show_tests();
+            }
+            Command::CloseTests => self.view.task_runs.tests_open = false,
+            Command::OpenTestFailure(run, failure) => self.open_test_failure(run, failure),
             Command::ToggleAgentPanel => self.toggle_agent_panel(),
+            Command::ShowNotifications => self.view.notifications_requested = true,
+            Command::ToggleInlineDiff => {
+                let inline = !self.view.source_control.diff_inline;
+                self.view.source_control.diff_inline = inline;
+                if let Some(history) = &mut self.view.history_dialog {
+                    history.diff_inline = inline;
+                }
+            }
+            Command::ClearNotifications => self.view.notices.clear(),
+            Command::UndoResult(id) => self.undo_result(id, ctx),
             Command::ToggleOutput => {
                 super::output::clear_text_selection(ctx);
                 self.toggle_output();

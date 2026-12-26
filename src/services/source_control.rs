@@ -39,6 +39,35 @@ impl GitChange {
         matches!(self.kind, ChangeKind::Conflict)
     }
 
+    /// Some of it is in the index, ready to commit.
+    pub(crate) fn is_staged(&self) -> bool {
+        !self.is_conflict() && !matches!(self.index, ' ' | '?')
+    }
+
+    /// Some of it is not in the index, so a commit would leave it out.
+    pub(crate) fn is_unstaged(&self) -> bool {
+        !self.is_conflict() && self.worktree != ' '
+    }
+
+    /// The paths that take this change out of the index as a whole. A rename
+    /// also has the deletion of its old path there.
+    pub(crate) fn unstage_paths(&self) -> Vec<PathBuf> {
+        let mut paths = vec![self.path.clone()];
+        if let ChangeKind::Renamed { from } = &self.kind {
+            paths.push(from.clone());
+        }
+        paths
+    }
+
+    /// The comparison a click opens: what is not staged yet, if anything.
+    pub(crate) fn main_side(&self) -> DiffSide {
+        match (self.index, self.worktree) {
+            ('?', _) => DiffSide::Untracked,
+            (_, ' ') => DiffSide::Staged,
+            _ => DiffSide::Working,
+        }
+    }
+
     pub(crate) fn is_submodule(&self) -> bool {
         matches!(self.kind, ChangeKind::Submodule(_))
     }
@@ -184,6 +213,8 @@ pub(crate) struct GitSnapshot {
     /// Subject of the latest commit, shown as context when amending.
     pub(crate) last_commit: Option<String>,
     pub(crate) changes: Vec<GitChange>,
+    /// Lines added and removed since the last commit, where they are known.
+    pub(crate) line_counts: std::collections::BTreeMap<PathBuf, LineCounts>,
 }
 
 /// A local or remote-tracking branch for the branch picker.
@@ -221,6 +252,9 @@ pub(crate) struct GitCommit {
     pub(crate) refs: Vec<String>,
     pub(crate) subject: String,
 }
+
+/// Fewest recent commits listed in the sidebar, when there are that many.
+pub(crate) const RECENT_COMMITS: usize = 8;
 
 /// Most commits listed per direction in the sidebar's Outgoing/Incoming lists.
 pub(crate) const SYNC_LIMIT: usize = 50;
@@ -429,7 +463,20 @@ pub(crate) trait SourceControlService: Send + Sync {
     /// Restore tracked paths and their index entries from HEAD. Deliberately
     /// excludes untracked files: source control must never emulate `git clean`.
     fn revert(&self, root: &Path, paths: &[PathBuf]) -> Result<(), String>;
+    /// `revert`, keeping what the files were when they are small, plain files.
+    fn revert_with_backup(
+        &self,
+        root: &Path,
+        paths: &[PathBuf],
+    ) -> Result<Option<DiscardBackup>, String>;
+    /// Puts discarded files back unless one has changed since.
+    fn restore_discarded(&self, root: &Path, backup: &DiscardBackup) -> Result<(), String>;
     fn commit(&self, root: &Path, message: &str, amend: bool) -> Result<(), String>;
+    /// The current commit, when taking it back can be offered.
+    fn undoable_commit(&self, root: &Path) -> Option<UndoableCommit>;
+    /// Takes that commit off its branch and keeps its changes staged, unless the
+    /// branch has moved or it was pushed.
+    fn undo_commit(&self, root: &Path, commit: &UndoableCommit) -> Result<(), String>;
     fn pull(&self, root: &Path) -> Result<(), String>;
     fn push(&self, root: &Path) -> Result<(), String>;
     fn branches(&self, root: &Path) -> Result<Vec<GitBranch>, String>;
@@ -569,6 +616,11 @@ pub(crate) trait SourceControlService: Send + Sync {
     ) -> Result<(), String>;
 }
 
+mod line_counts;
+mod undo;
+pub(crate) use line_counts::LineCounts;
+pub(crate) use undo::{DiscardBackup, UndoableCommit};
+
 pub(crate) struct LocalGit;
 
 /// Parses `git log -z --format=%H %P %an %at %D %s` (fields joined by 0x1f).
@@ -689,6 +741,8 @@ impl SourceControlService for LocalGit {
         let (git_dir, common_dir) = git_directories(&root);
         let remotes = read_remotes(&root);
         let last_commit = last_commit_subject(&root);
+        let unborn = matches!(parsed.head, GitHead::Unborn(_));
+        let line_counts = line_counts::read(&root, unborn, &parsed.changes);
         Ok(Some(GitSnapshot {
             remotes,
             last_commit,
@@ -701,6 +755,7 @@ impl SourceControlService for LocalGit {
             head_commit: parsed.commit,
             upstream: parsed.upstream,
             changes: parsed.changes,
+            line_counts,
         }))
     }
 
@@ -838,6 +893,26 @@ impl SourceControlService for LocalGit {
             paths,
             "discard changes to",
         )
+    }
+
+    fn revert_with_backup(
+        &self,
+        root: &Path,
+        paths: &[PathBuf],
+    ) -> Result<Option<DiscardBackup>, String> {
+        undo::revert_with_backup(root, paths)
+    }
+
+    fn restore_discarded(&self, root: &Path, backup: &DiscardBackup) -> Result<(), String> {
+        undo::restore_discarded(root, backup)
+    }
+
+    fn undoable_commit(&self, root: &Path) -> Option<UndoableCommit> {
+        undo::undoable_commit(root)
+    }
+
+    fn undo_commit(&self, root: &Path, commit: &UndoableCommit) -> Result<(), String> {
+        undo::undo_commit(root, commit)
     }
 
     fn commit(&self, root: &Path, message: &str, amend: bool) -> Result<(), String> {
@@ -3291,7 +3366,7 @@ u UU N... 100644 100644 100644 100644 a b c both.rs\0",
         assert!(!working.contains("+ONE"));
     }
 
-    fn init_repo(root: &Path) {
+    pub(super) fn init_repo(root: &Path) {
         let git = |args: &[&str]| {
             let output = Command::new("git")
                 .arg("-C")
@@ -3511,7 +3586,11 @@ u UU N... 100644 100644 100644 100644 a b c both.rs\0",
         );
     }
 
-    fn git_ok(dir: &Path, args: &[&str]) {
+    pub(super) fn git_ok(dir: &Path, args: &[&str]) {
+        git_output(dir, args);
+    }
+
+    pub(super) fn git_output(dir: &Path, args: &[&str]) -> String {
         let output = Command::new("git")
             .arg("-C")
             .arg(dir)
@@ -3523,6 +3602,7 @@ u UU N... 100644 100644 100644 100644 a b c both.rs\0",
             "{args:?}: {}",
             String::from_utf8_lossy(&output.stderr)
         );
+        String::from_utf8_lossy(&output.stdout).into_owned()
     }
 
     #[test]

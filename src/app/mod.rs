@@ -47,6 +47,7 @@ mod tasks;
 pub(crate) mod terminal;
 #[cfg(test)]
 mod tests;
+pub(crate) mod undo;
 pub(crate) mod view_state;
 pub(crate) mod visual_editor;
 pub(crate) mod workspace_edit;
@@ -207,6 +208,7 @@ impl eframe::App for LumenApp {
         self.render_component(ctx, |workbench| workbench.agent_panel(ctx));
         self.render_component(ctx, |workbench| workbench.problems_panel(ctx));
         self.render_component(ctx, |workbench| workbench.output_panel(ctx));
+        self.render_component(ctx, |workbench| workbench.tests_panel(ctx));
         self.render_component(ctx, |workbench| workbench.task_output_panel(ctx));
         self.render_component(ctx, |workbench| workbench.terminal_panel(ctx));
         self.resize_terminal(self.view.terminal.rows, self.view.terminal.columns);

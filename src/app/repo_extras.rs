@@ -1,9 +1,11 @@
 //! Sidebar lists that need their own Git reads: the selected repository's
-//! stashes and the commits that differ from its upstream. They load in the
+//! stashes, its newest commits and the ones that differ from its upstream. They load in the
 //! background whenever the repository's state changes, so the section headers
 //! can show counts without the user opening anything.
 use super::LumenApp;
-use crate::services::source_control::{GitSnapshot, GitStash, SyncCommits};
+use crate::services::source_control::{
+    GitCommit, GitSnapshot, GitStash, RECENT_COMMITS, SYNC_LIMIT, SourceControlService, SyncCommits,
+};
 use eframe::egui;
 use std::{
     path::PathBuf,
@@ -27,6 +29,8 @@ pub(crate) struct RepoExtras {
     key: ExtrasKey,
     pub(crate) stashes: Vec<GitStash>,
     pub(crate) sync: SyncCommits,
+    /// The branch's newest commits, long enough to include the unpushed ones.
+    pub(crate) recent: Vec<GitCommit>,
     pub(crate) error: Option<String>,
 }
 
@@ -42,6 +46,7 @@ impl RepoExtras {
                 generation: 0,
             },
             stashes,
+            recent: sync.outgoing.clone(),
             sync,
             error: None,
         }
@@ -52,7 +57,28 @@ impl RepoExtras {
     }
 }
 
-type ExtrasResult = (ExtrasKey, Result<(Vec<GitStash>, SyncCommits), String>);
+#[derive(Default)]
+struct Lists {
+    stashes: Vec<GitStash>,
+    sync: SyncCommits,
+    recent: Vec<GitCommit>,
+}
+
+fn read_lists(service: &dyn SourceControlService, root: &std::path::Path) -> Result<Lists, String> {
+    let stashes = service.stashes(root)?;
+    let sync = service.sync_commits(root)?;
+    let limit = sync.outgoing.len().clamp(RECENT_COMMITS, SYNC_LIMIT);
+    let recent = service
+        .log(root, &Default::default(), None, 0, limit)?
+        .commits;
+    Ok(Lists {
+        stashes,
+        sync,
+        recent,
+    })
+}
+
+type ExtrasResult = (ExtrasKey, Result<Lists, String>);
 
 #[derive(Default)]
 pub(crate) struct ExtrasState {
@@ -101,9 +127,7 @@ impl LumenApp {
         let worker_ctx = ctx.clone();
         let worker_key = key.clone();
         std::thread::spawn(move || {
-            let result = service
-                .stashes(&root)
-                .and_then(|stashes| Ok((stashes, service.sync_commits(&root)?)));
+            let result = read_lists(service.as_ref(), &root);
             let _ = sender.send((worker_key, result));
             worker_ctx.request_repaint();
         });
@@ -122,19 +146,16 @@ impl LumenApp {
                 extras.receiver = None;
                 if extras.requested.as_ref() == Some(&key) {
                     extras.requested = None;
-                    extras.loaded = Some(match result {
-                        Ok((stashes, sync)) => RepoExtras {
-                            key,
-                            stashes,
-                            sync,
-                            error: None,
-                        },
-                        Err(error) => RepoExtras {
-                            key,
-                            stashes: Vec::new(),
-                            sync: SyncCommits::default(),
-                            error: Some(error),
-                        },
+                    let (lists, error) = match result {
+                        Ok(lists) => (lists, None),
+                        Err(error) => (Lists::default(), Some(error)),
+                    };
+                    extras.loaded = Some(RepoExtras {
+                        key,
+                        stashes: lists.stashes,
+                        sync: lists.sync,
+                        recent: lists.recent,
+                        error,
                     });
                 }
             }

@@ -143,8 +143,19 @@ pub(crate) enum Command {
     ToggleBottomPanel,
     ToggleOutput,
     ToggleAgentPanel,
+    /// Open the notifications list under its bell.
+    ShowNotifications,
+    /// Show comparisons as one list, or side by side again.
+    ToggleInlineDiff,
+    ClearNotifications,
+    /// Take back the result a notice reported, if that is still safe.
+    UndoResult(super::undo::UndoId),
     ShowOutput,
     ShowProblems,
+    ShowTests,
+    CloseTests,
+    /// Go to where a failed test (by its place in the run's report) points.
+    OpenTestFailure(super::task_runs::RunId, usize),
     ShowTerminal,
     CloseOutput,
     ClearOutput,

@@ -549,6 +549,14 @@ fn palette_commands() -> Vec<(String, Command)> {
             format!("{}  View: Output", icon::OUTPUT),
             Command::ToggleOutput,
         ),
+        (
+            format!("{}  View: Notifications", icon::BELL),
+            Command::ShowNotifications,
+        ),
+        (
+            format!("{}  Changes: Toggle Inline Diff", icon::GIT_BRANCH),
+            Command::ToggleInlineDiff,
+        ),
     ]
     .into_iter()
     .chain(ThemeChoice::ALL.map(|choice| {
@@ -577,6 +585,10 @@ fn palette_commands() -> Vec<(String, Command)> {
         (
             format!("{}  View: Toggle Bottom Panel", icon::PANEL_BOTTOM),
             Command::ToggleBottomPanel,
+        ),
+        (
+            format!("{}  View: Tests", icon::CHECKLIST),
+            Command::ShowTests,
         ),
         (
             format!("{}  View: Problems", icon::WARNING),

@@ -1,3 +1,4 @@
+use super::TrashedEntry;
 use crate::model::display_name;
 use std::{
     fs, io,
@@ -50,7 +51,11 @@ pub(crate) trait FileSystem {
     fn create_directory(&self, path: &Path) -> io::Result<()>;
     fn rename_entry(&self, from: &Path, to: &Path) -> io::Result<()>;
     fn copy_entry(&self, from: &Path, to: &Path) -> io::Result<()>;
-    fn trash_entry(&self, path: &Path) -> io::Result<()>;
+    /// Move an entry to the system Trash. `None` when it went there but could not
+    /// be identified afterwards, so it cannot be put back from here.
+    fn trash_entry(&self, path: &Path) -> io::Result<Option<TrashedEntry>>;
+    /// Put exactly that entry back; never replaces whatever has its name now.
+    fn restore_trashed(&self, entry: &TrashedEntry) -> io::Result<()>;
     fn entry_exists(&self, path: &Path) -> bool;
     fn children(&self, path: &Path) -> Vec<PathBuf>;
     fn is_directory(&self, path: &Path) -> bool;
@@ -140,8 +145,11 @@ impl FileSystem for LocalFileSystem {
     fn copy_entry(&self, from: &Path, to: &Path) -> io::Result<()> {
         super::file_operations::copy_no_replace(from, to)
     }
-    fn trash_entry(&self, path: &Path) -> io::Result<()> {
-        trash::delete(path).map_err(io::Error::other)
+    fn trash_entry(&self, path: &Path) -> io::Result<Option<TrashedEntry>> {
+        super::trash::put(path)
+    }
+    fn restore_trashed(&self, entry: &TrashedEntry) -> io::Result<()> {
+        super::trash::restore(entry)
     }
     fn entry_exists(&self, path: &Path) -> bool {
         fs::symlink_metadata(path).is_ok()

@@ -17,6 +17,8 @@ pub(crate) const HISTORY_PAGE: usize = 100;
 
 #[derive(Default)]
 pub(crate) struct HistoryDialog {
+    /// A file of a commit is compared as one list instead of side by side.
+    pub(crate) diff_inline: bool,
     pub(crate) root: PathBuf,
     pub(crate) anchor: Option<String>,
     pub(crate) commits: Vec<GitCommit>,

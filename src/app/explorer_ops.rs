@@ -1,5 +1,7 @@
 use super::{
     LumenApp,
+    notices::{NoticeDraft, Severity},
+    undo::UndoStep,
     view_state::{
         Activity, DeletePrompt, ExplorerClipboard, ExplorerEdit, ExplorerEditKind,
         ExplorerSelection,
@@ -236,11 +238,39 @@ impl LumenApp {
             self.view.delete_prompt = None;
             return;
         }
-        if let Err(error) = self.file_system.trash_entry(&path) {
-            self.view.delete_prompt.as_mut().unwrap().error =
-                Some(format!("Could not move to Trash/Recycle Bin: {error}"));
-            return;
-        }
+        let trashed = match self.file_system.trash_entry(&path) {
+            Ok(trashed) => trashed,
+            Err(error) => {
+                self.view.delete_prompt.as_mut().unwrap().error =
+                    Some(format!("Could not move to Trash/Recycle Bin: {error}"));
+                return;
+            }
+        };
+        let active = self.editor.active_id();
+        let undo = trashed.map(|entry| {
+            let mut closed = Vec::new();
+            let mut detached = Vec::new();
+            let mut front = None;
+            for file in &self.editor.files {
+                let Some(open) = file.path.as_ref().filter(|open| open.starts_with(&path)) else {
+                    continue;
+                };
+                if file.dirty {
+                    detached.push((file.id, open.clone()));
+                    continue;
+                }
+                if active == Some(file.id) {
+                    front = Some(open.clone());
+                }
+                closed.push(open.clone());
+            }
+            UndoStep::Trash {
+                entry,
+                closed,
+                active: front,
+                detached,
+            }
+        });
         self.editor.detach_deleted(&path);
         self.view.navigation.forget_deleted(&path);
         self.save_recent_files();
@@ -259,7 +289,12 @@ impl LumenApp {
             .parent()
             .map(|parent| ExplorerSelection::Directory(parent.into()));
         self.view.delete_prompt = None;
-        self.view.status = format!("Moved {} to Trash/Recycle Bin", display_name(&path));
+        let title = format!("Moved {} to Trash/Recycle Bin", display_name(&path));
+        let mut notice = NoticeDraft::new(Severity::Success, title);
+        if let Some(step) = undo {
+            notice = notice.action("Undo", self.offer_undo(step));
+        }
+        self.announce(notice);
     }
 
     pub(crate) fn explorer_copy(&mut self, path: PathBuf, cut: bool) {

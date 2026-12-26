@@ -1,0 +1,10 @@
+   Compiling sample v0.1.0 (/work/sample)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running tests/other.rs (target/debug/build/sample/a1990ac6acd6b08c/out/other-a1990ac6acd6b08c)
+
+running 2 tests
+test quick ... ok
+error: test failed, to rerun pass `--test other`
+
+Caused by:
+  process didn't exit successfully: `/work/sample/target/debug/build/sample/a1990ac6acd6b08c/out/other-a1990ac6acd6b08c` (signal: 15, SIGTERM: termination signal)

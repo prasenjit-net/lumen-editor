@@ -276,7 +276,14 @@ fn history_view(
             .inner_margin(Margin::same(8))
             .show(ui, |ui| {
                 if let Some(compare) = &mut dialog.compare {
-                    history_comparison(ui, compare, context.font, context.line_height, actions);
+                    history_comparison(
+                        ui,
+                        compare,
+                        context.font,
+                        context.line_height,
+                        &mut dialog.diff_inline,
+                        actions,
+                    );
                 } else if let Some(blame) = &dialog.blame {
                     history_blame(ui, blame, actions);
                 }

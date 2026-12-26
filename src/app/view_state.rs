@@ -243,25 +243,29 @@ impl SourceControlView {
 /// Collapsible sections below the change groups.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum ExtraSection {
+    Recent,
     Stashes,
-    Outgoing,
     Incoming,
+}
+
+impl ExtraSection {
+    pub(crate) fn starts_open(self) -> bool {
+        self == Self::Recent
+    }
 }
 
 /// The groups a repository's changes are listed in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum ChangeGroup {
     Conflicts,
-    Staged,
-    Working,
+    Files,
 }
 
 impl ChangeGroup {
     pub(crate) fn title(self) -> &'static str {
         match self {
             Self::Conflicts => "MERGE CONFLICTS",
-            Self::Staged => "STAGED CHANGES",
-            Self::Working => "CHANGES",
+            Self::Files => "CHANGES",
         }
     }
 }
@@ -312,6 +316,8 @@ pub(crate) struct SourceControlView {
     pub(crate) diff_scroll_key: Option<(PathBuf, crate::services::source_control::DiffSide)>,
     /// True only while the diff's editable pane is being drawn.
     pub(crate) diff_scroll_hook: bool,
+    /// Comparisons are shown as one list instead of side by side.
+    pub(crate) diff_inline: bool,
     pub(crate) commit_message: String,
     pub(crate) amend_commit: bool,
     pub(crate) commit_error: Option<String>,
@@ -327,8 +333,8 @@ pub(crate) struct SourceControlView {
     pub(crate) collapsed_repos: std::collections::BTreeSet<PathBuf>,
     /// Stashes and Outgoing/Incoming lists of the selected repository.
     pub(crate) extras: super::repo_extras::ExtrasState,
-    /// Extra sections the user expanded; they start collapsed.
-    pub(crate) expanded_extras: std::collections::BTreeSet<(PathBuf, ExtraSection)>,
+    /// Extra sections the user opened or closed from how they start.
+    pub(crate) toggled_extras: std::collections::BTreeSet<(PathBuf, ExtraSection)>,
 }
 
 #[derive(Default)]
@@ -559,6 +565,10 @@ pub(crate) struct ViewState {
     pub(crate) sidebar_visible: bool,
     pub(crate) status: String,
     pub(crate) notices: super::notices::Notices,
+    /// Results that can still be taken back, for the Undo on their notices.
+    pub(crate) undo: super::undo::UndoSteps,
+    /// A command asked for the notifications list; its bell opens it when drawn.
+    pub(crate) notifications_requested: bool,
     pub(crate) safety_notices: Vec<String>,
     pub(crate) safety_details_open: bool,
     /// Document waiting on the unsaved-changes prompt. A stable ID, so reordering
@@ -578,6 +588,16 @@ pub(crate) struct ViewState {
     pub(crate) native_quit_deadline: Option<std::time::Instant>,
 }
 impl ViewState {
+    /// Terminal, Output, Problems, Tests and task runs share one slot; whatever is
+    /// shown next closes the others first. Nothing behind them stops.
+    pub(crate) fn close_bottom_views(&mut self) {
+        self.terminal.open = false;
+        self.output.open = false;
+        self.problems.open = false;
+        self.task_runs.tests_open = false;
+        self.task_runs.panel_open = false;
+    }
+
     /// A Git dialog or confirmation is open over the workbench.
     pub(crate) fn git_modal_open(&self) -> bool {
         self.clone_dialog.is_some()
@@ -710,6 +730,8 @@ impl Default for ViewState {
             sidebar_visible: true,
             status: "Ready".into(),
             notices: Default::default(),
+            undo: Default::default(),
+            notifications_requested: false,
             safety_notices: Vec::new(),
             safety_details_open: false,
             pending_close: None,

@@ -153,7 +153,15 @@ fn command_named(name: &str) -> Option<Step> {
         "tasks" => Some(Command::ActivateActivity(
             crate::app::view_state::Activity::RunDebug,
         )),
+        "inline" => Some(Command::ToggleInlineDiff),
+        "notifications" => Some(Command::ShowNotifications),
+        "tests" => Some(Command::ShowTests),
+        "run" => Some(Command::RunDefaultTask("test")),
         "bottom" => Some(Command::ToggleBottomPanel),
+        "diff" => Some(Command::ShowSourceDiff(
+            "src/parser.rs".into(),
+            crate::services::source_control::DiffSide::Working,
+        )),
         "chat" => Some(Command::NativeNewSession(
             lumen_agent_core::ProviderId::Codex,
         )),

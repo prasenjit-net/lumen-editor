@@ -2,7 +2,11 @@
 //! workflows. Processes live behind `TaskProcess`; the UI shows `TaskRuns` and
 //! issues typed commands. Delayed events can only reach the run that owns the
 //! process (runs are addressed by `RunId`, never by tab position or label).
-use super::LumenApp;
+use super::{
+    LumenApp,
+    command::Command,
+    notices::{NoticeDraft, Severity},
+};
 use crate::{
     model::task_output::RunLog,
     services::task_process::{ExitReport, TaskEvent, TaskProcess},
@@ -138,7 +142,9 @@ pub(crate) struct TaskRun {
     pub(crate) problems: Vec<lumen_task_core::Problem>,
     /// How many matched beyond `MAX_PROBLEMS_PER_RUN`.
     pub(crate) problems_dropped: usize,
-    /// A terminal run's plain-text shadow, scanned for the readiness pattern.
+    /// What `cargo test` reported in this run's output; empty for anything else.
+    pub(crate) tests: lumen_task_core::TestReport,
+    /// A terminal run's plain-text shadow, scanned line by line.
     ready_scan: Option<RunLog>,
     /// Pseudo-terminal runs render through an emulator instead of the text log.
     terminal: Option<lumen_terminal_core::Terminal>,
@@ -189,6 +195,7 @@ impl TaskRun {
             matcher: None,
             problems: Vec::new(),
             problems_dropped: 0,
+            tests: Default::default(),
             readiness: Readiness::NotApplicable,
             ready_scan: None,
             terminal: None,
@@ -274,6 +281,8 @@ pub(crate) struct TaskRuns {
     pub(crate) selected: Option<RunId>,
     /// Whether the task output panel is showing.
     pub(crate) panel_open: bool,
+    /// Whether the Tests panel is showing.
+    pub(crate) tests_open: bool,
     /// Focus the interactive terminal on the next frame (set when a run is shown).
     pub(crate) focus_canvas: bool,
     /// The task most recently started, for Rerun Last Task.
@@ -299,6 +308,16 @@ impl TaskRuns {
 
     pub(crate) fn selected_run(&self) -> Option<&TaskRun> {
         self.get(self.selected?)
+    }
+
+    /// The newest run that reported tests; the Tests panel shows this one.
+    pub(crate) fn tests_run(&self) -> Option<&TaskRun> {
+        self.runs.iter().rev().find(|run| !run.tests.is_empty())
+    }
+
+    /// The newest run of a task, going or finished.
+    pub(crate) fn latest_for(&self, key: &TaskKey) -> Option<&TaskRun> {
+        self.runs.iter().rev().find(|run| run.key == *key)
     }
 
     pub(crate) fn active_count(&self) -> usize {
@@ -669,6 +688,7 @@ impl LumenApp {
             matcher: None,
             problems: Vec::new(),
             problems_dropped: 0,
+            tests: Default::default(),
             readiness: match &resolved.ready_pattern {
                 Some(pattern) => Readiness::Waiting {
                     pattern: pattern.clone(),
@@ -708,9 +728,7 @@ impl LumenApp {
         }
         match launched {
             Ok(process) => {
-                let wants_scan =
-                    matches!(run.readiness, Readiness::Waiting { .. }) || run.matcher.is_some();
-                if process.is_pty() && wants_scan {
+                if process.is_pty() {
                     run.ready_scan = Some(RunLog::new(64 * 1024));
                 }
                 if process.is_pty() {
@@ -785,10 +803,8 @@ impl LumenApp {
             return;
         }
         self.view.task_runs.selected = Some(id);
+        self.view.close_bottom_views();
         self.view.task_runs.panel_open = true;
-        self.view.terminal.open = false;
-        self.view.output.open = false;
-        self.view.problems.open = false;
         // An interactive run takes the keyboard, like opening the Terminal does.
         self.view.task_runs.focus_canvas = self
             .view
@@ -1055,7 +1071,7 @@ impl LumenApp {
         }
         ctx.request_repaint_after(Duration::from_millis(100));
         let budget = FRAME_BYTES / self.view.task_runs.active_process_count().max(1);
-        let mut messages = Vec::new();
+        let mut finished = Vec::new();
         let mut restarts = Vec::new();
         for run in self
             .view
@@ -1064,8 +1080,8 @@ impl LumenApp {
             .iter_mut()
             .filter(|r| r.is_active())
         {
-            if let Some(message) = poll_run(run, now, budget) {
-                messages.push(message);
+            if poll_run(run, now, budget) {
+                finished.push(run.id);
             }
             if !run.is_active()
                 && run.restart_after
@@ -1074,8 +1090,8 @@ impl LumenApp {
                 restarts.push(run.key.clone());
             }
         }
-        if let Some(message) = messages.pop() {
-            self.view.status = message;
+        for id in finished {
+            self.report_finished_run(id);
         }
         self.advance_invocations(now, ctx);
         for key in restarts {
@@ -1105,6 +1121,53 @@ impl LumenApp {
         self.advance_task_transitions(now, ctx);
     }
 
+    /// Say how a run ended. A failure pops up with a way to its output; a run
+    /// that is part of a group leaves that to the group.
+    pub(super) fn report_finished_run(&mut self, id: RunId) {
+        let Some(run) = self.view.task_runs.get(id) else {
+            return;
+        };
+        let Some(outcome) = run.outcome() else {
+            return;
+        };
+        let mut detail = outcome.summary();
+        let found = run.problems.len() + run.problems_dropped;
+        if found > 0 {
+            let noun = if found == 1 { "problem" } else { "problems" };
+            detail.push_str(&format!(", {found} {noun} found"));
+        }
+        let counts = run.tests.counts();
+        if counts.failed > 0 {
+            let total = counts.total() + run.tests.waiting();
+            detail = format!("{} of {total} tests failed", counts.failed);
+        }
+        let failed = !outcome.is_success() && *outcome != RunOutcome::Cancelled;
+        let quiet = self.view.notices.quiet || *outcome == RunOutcome::Cancelled;
+        let part_of_group = self.view.task_runs.parent_label(id).is_some();
+        if part_of_group || (quiet && !failed) {
+            self.view.status = format!("'{}': {detail}", run.label);
+            return;
+        }
+        let (severity, title) = if failed {
+            (Severity::Error, format!("{} failed", run.label))
+        } else {
+            (Severity::Success, format!("{} finished", run.label))
+        };
+        let key = format!("task {:?} {}", run.key.scope, run.key.id);
+        let tested = self.view.task_runs.tests_run().map(|run| run.id) == Some(id);
+        let show = if tested {
+            Command::ShowTests
+        } else {
+            Command::ShowTaskRun(id)
+        };
+        self.announce(
+            NoticeDraft::new(severity, title)
+                .detail(detail)
+                .action("Show", show)
+                .key(key),
+        );
+    }
+
     /// Open a problem's file at its line and column.
     pub(crate) fn open_task_problem(&mut self, path: PathBuf, line: usize, column: usize) {
         self.open_file(path.clone());
@@ -1119,6 +1182,23 @@ impl LumenApp {
         let byte = super::navigation::location_byte(&file.text, line, column);
         self.view.pending_goto = Some((file.id, byte));
         self.view.focus_editor = true;
+    }
+
+    /// Go to a failed test's location, or to the run's output when it has none.
+    pub(crate) fn open_test_failure(&mut self, id: RunId, failure: usize) {
+        let Some(run) = self.view.task_runs.get(id) else {
+            return;
+        };
+        let Some(failure) = run.tests.failures().get(failure) else {
+            return;
+        };
+        let Some(at) = &failure.location else {
+            self.show_task_run(id);
+            return;
+        };
+        let path = locate_problem_file(&at.path, &run.cwd, run.workspace.as_deref());
+        let (line, column) = (at.line as usize, at.column as usize);
+        self.open_task_problem(path.into(), line, column);
     }
 
     /// Forget the problems of finished runs and of running background tasks (a
@@ -1200,6 +1280,9 @@ fn feed(run: &mut TaskRun, stream: crate::model::task_output::Stream, bytes: &[u
         }
         None => run.log.push_lines(stream, bytes),
     };
+    for line in &lines {
+        run.tests.feed_line(line);
+    }
     if let Some(matcher) = &mut run.matcher {
         for line in lines {
             if let Some(mut problem) = matcher.feed_line(&line) {
@@ -1230,16 +1313,18 @@ fn refresh_screen(run: &mut TaskRun) {
     }
 }
 
-/// Advance one run; returns a status message when it just finished.
-fn poll_run(run: &mut TaskRun, now: Instant, budget: usize) -> Option<String> {
+/// Advance one run; returns whether it just finished.
+fn poll_run(run: &mut TaskRun, now: Instant, budget: usize) -> bool {
     // The process is detached from the run while it is polled so output can be
     // fed into the run's log or emulator without aliasing the borrow.
-    let mut process = run.process.take()?;
-    let message = poll_run_with(run, process.as_mut(), now, budget);
+    let Some(mut process) = run.process.take() else {
+        return false;
+    };
+    let finished = poll_run_with(run, process.as_mut(), now, budget);
     if run.is_active() {
         run.process = Some(process);
     }
-    message
+    finished
 }
 
 fn poll_run_with(
@@ -1247,7 +1332,7 @@ fn poll_run_with(
     process: &mut dyn TaskProcess,
     now: Instant,
     budget: usize,
-) -> Option<String> {
+) -> bool {
     for event in process.drain(budget) {
         match event {
             TaskEvent::Output(stream, bytes) => feed(run, stream, &bytes),
@@ -1288,9 +1373,6 @@ fn poll_run_with(
         };
         if seen.contains(&pattern) {
             run.readiness = Readiness::Ready;
-            if run.matcher.is_none() {
-                run.ready_scan = None;
-            }
         } else if now >= deadline && run.exit.is_none() && run.stop.is_none() {
             // A readiness wait always ends: an unready service is stopped, not left
             // half-started for dependents to wait on.
@@ -1309,13 +1391,15 @@ fn poll_run_with(
         run.forced = true;
         process.force_stop();
     }
-    let exited = run.exit?;
+    let Some(exited) = run.exit else {
+        return false;
+    };
     let drained = run.closed_streams >= 2;
     let overdue = run
         .exited_at
         .is_some_and(|at| now.saturating_duration_since(at) >= DRAIN_DEADLINE);
     if !(drained || overdue) {
-        return None;
+        return false;
     }
     if !drained {
         // A descendant outlived the process and holds the pipes open: stop
@@ -1353,17 +1437,8 @@ fn poll_run_with(
         },
     };
     run.ended = Some(now);
-    let found = if run.problems.is_empty() {
-        String::new()
-    } else {
-        format!(
-            " · {} problem(s) found",
-            run.problems.len() + run.problems_dropped
-        )
-    };
-    let message = format!("'{}': {}{found}", run.label, outcome.summary());
     run.state = RunState::Finished(outcome);
-    Some(message)
+    true
 }
 
 /// A folder change waiting for the user to decide what happens to running tasks.
@@ -1575,6 +1650,65 @@ exit_codes = [0, 3]
                 .find(|run| run.summary)
                 .expect("a group tab")
         }
+    }
+
+    const FAILING: &[u8] =
+        include_bytes!("../../crates/task-core/src/fixtures/cargo_test_failing.txt");
+
+    #[test]
+    fn cargo_test_output_becomes_a_report_that_opens_the_failing_line() {
+        let mut h = Harness::new();
+        h.trust_everything();
+        std::fs::create_dir(h.root.path().join("src")).unwrap();
+        std::fs::write(h.root.path().join("src/lib.rs"), "line\n".repeat(30)).unwrap();
+        // "term" is a pseudo-terminal, whose text goes through an emulator.
+        for (index, task) in ["build", "term"].into_iter().enumerate() {
+            h.run(task);
+            let output = TaskEvent::Output(Stream::Stdout, FAILING.to_vec());
+            h.fake.process(index).lock().unwrap().queued.push(output);
+            h.finish(index, 101);
+            h.poll_at(Instant::now());
+            let run = h.app.view.task_runs.tests_run().expect("a test report");
+            assert_eq!((run.id, run.tests.counts().failed), (h.run_at(index).id, 3));
+            h.app.view.notices.deliver(0.0);
+            let notice = h.app.view.notices.list().last().unwrap();
+            assert_eq!(notice.detail.as_deref(), Some("3 of 8 tests failed"));
+            assert_eq!(notice.actions[0].command, Command::ShowTests);
+        }
+
+        let run = h.app.view.task_runs.tests_run().unwrap();
+        let names: Vec<_> = run
+            .tests
+            .failures()
+            .iter()
+            .map(|f| f.name.clone())
+            .collect();
+        let (id, at) = (run.id, |name: &str| {
+            names.iter().position(|n| n == name).unwrap()
+        });
+        h.app.execute(
+            Command::OpenTestFailure(id, at("tests::adds_wrong")),
+            &h.ctx,
+        );
+        let file = h.app.editor.active().expect("the test's file opens");
+        assert_eq!(file.name, "lib.rs");
+        assert_eq!(h.app.view.pending_goto.as_ref().unwrap().1, 10 * 5 + 4);
+
+        h.app.execute(
+            Command::OpenTestFailure(id, at("tests::returns_error")),
+            &h.ctx,
+        );
+        assert!(
+            h.app.view.task_runs.panel_open,
+            "without a location its output is shown"
+        );
+        let files = h.app.editor.files.len();
+        h.app.execute(Command::OpenTestFailure(id, 99), &h.ctx);
+        assert_eq!(
+            h.app.editor.files.len(),
+            files,
+            "a stale entry does nothing"
+        );
     }
 
     #[test]
@@ -3382,7 +3516,7 @@ depends_on = ["deploy", "smoke"]
             Some(&RunOutcome::Succeeded(ExitReport::Code(0)))
         );
         assert!(
-            h.app.view.status.contains("2 problem(s) found"),
+            h.app.view.status.contains("2 problems found"),
             "{}",
             h.app.view.status
         );
@@ -3463,12 +3597,15 @@ depends_on = ["deploy", "smoke"]
         assert_eq!(h.run_at(0).problems.len(), MAX_PROBLEMS_PER_RUN);
         assert_eq!(h.run_at(0).problems_dropped, 20);
         h.complete(0, 1);
+        h.app.view.notices.deliver(0.0);
+        let notice = h.app.view.notices.toasts(0.0)[0].clone();
         assert!(
-            h.app
-                .view
-                .status
-                .contains(&format!("{} problem(s)", MAX_PROBLEMS_PER_RUN + 20))
+            notice
+                .detail
+                .unwrap()
+                .contains(&format!("{} problems", MAX_PROBLEMS_PER_RUN + 20))
         );
+        assert_eq!(notice.actions[0].label, "Show");
         h.run("b");
         say(&mut h, 1, "b.c:1:1: error: live\n");
         h.poll_at(Instant::now());
