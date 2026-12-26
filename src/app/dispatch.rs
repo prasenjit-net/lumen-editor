@@ -182,6 +182,13 @@ impl LumenApp {
             }
             Command::ToggleAgentPanel => self.toggle_agent_panel(),
             Command::ShowNotifications => self.view.notifications_requested = true,
+            Command::ToggleInlineDiff => {
+                let inline = !self.view.source_control.diff_inline;
+                self.view.source_control.diff_inline = inline;
+                if let Some(history) = &mut self.view.history_dialog {
+                    history.diff_inline = inline;
+                }
+            }
             Command::ClearNotifications => self.view.notices.clear(),
             Command::UndoResult(id) => self.undo_result(id, ctx),
             Command::ToggleOutput => {

@@ -7,7 +7,7 @@ use super::{
 };
 use crate::{
     icon,
-    services::source_control::{ChangeKind, GitChange, GitSnapshot},
+    services::source_control::{ChangeKind, GitChange, GitSnapshot, LineCounts},
 };
 use eframe::egui::{self, CornerRadius, FontId, Stroke, Vec2};
 
@@ -276,22 +276,103 @@ pub(super) fn repo_row(ui: &mut egui::Ui, row: &RepoRow) -> RepoRowResponse {
 
 pub(super) struct ChangeRowResponse {
     pub(super) response: egui::Response,
-    /// Stage, unstage or mark resolved.
+    /// The checkbox, or "mark resolved" on a conflict.
     pub(super) primary: bool,
     pub(super) discard: bool,
+}
+
+/// How much of a file the next commit takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Ticked {
+    Yes,
+    Partly,
+    No,
+}
+
+const TICK: f32 = 15.0;
+const BLOCKS: usize = 5;
+
+/// How many of the five blocks are "added" and "removed". A side with any lines
+/// keeps at least one block.
+fn bar_blocks(lines: LineCounts) -> (usize, usize) {
+    let total = lines.added + lines.removed;
+    if total == 0 {
+        return (0, 0);
+    }
+    let added = (lines.added * BLOCKS + total / 2) / total;
+    let added = added.clamp(
+        usize::from(lines.added > 0),
+        BLOCKS - usize::from(lines.removed > 0),
+    );
+    (added, BLOCKS - added)
+}
+
+fn tick_box(ui: &mut egui::Ui, rect: egui::Rect, ticked: Ticked, name: &str) -> bool {
+    let colors = theme::palette(ui.visuals());
+    // The whole left end of the row counts, so a near miss still ticks.
+    let hit = rect.expand2(Vec2::new(5.0, 4.0));
+    let response = ui.interact(hit, ui.id().with(("tick", name)), egui::Sense::click());
+    response.widget_info(|| {
+        let state = if ticked == Ticked::Partly {
+            format!("Include {name}, partly included")
+        } else {
+            format!("Include {name}")
+        };
+        egui::WidgetInfo::selected(
+            egui::WidgetType::Checkbox,
+            ui.is_enabled(),
+            ticked != Ticked::No,
+            state,
+        )
+    });
+    let painter = ui.painter();
+    if ticked == Ticked::No {
+        painter.rect_stroke(
+            rect,
+            4,
+            Stroke::new(1.5_f32, colors.checkbox_border),
+            egui::StrokeKind::Inside,
+        );
+    } else {
+        painter.rect_filled(rect, 4, colors.accent);
+        let mark = Stroke::new(1.8_f32, colors.on_accent);
+        let at = |x: f32, y: f32| rect.min + Vec2::new(x, y) * TICK;
+        let points = if ticked == Ticked::Yes {
+            vec![at(0.24, 0.52), at(0.43, 0.7), at(0.77, 0.32)]
+        } else {
+            vec![at(0.27, 0.5), at(0.73, 0.5)]
+        };
+        painter.add(egui::Shape::line(points, mark));
+    }
+    if response.has_focus() {
+        painter.rect_stroke(
+            rect.expand(2.0),
+            5,
+            Stroke::new(1.5_f32, colors.lamp_line),
+            egui::StrokeKind::Outside,
+        );
+    }
+    response
+        .on_hover_text(match ticked {
+            Ticked::Yes => "Leave out of the commit (unstage)",
+            Ticked::Partly => "Include the rest (stage)",
+            Ticked::No => "Include in the commit (stage)",
+        })
+        .clicked()
 }
 
 pub(super) struct ChangeRow<'a> {
     pub(super) change: &'a GitChange,
     pub(super) marker: char,
     pub(super) discardable: bool,
-    pub(super) primary_glyph: &'static str,
-    pub(super) primary_tip: &'static str,
+    /// `None` for a conflict, which gets a "mark resolved" button instead.
+    pub(super) ticked: Option<Ticked>,
+    pub(super) lines: Option<LineCounts>,
     pub(super) hover: String,
 }
 
-/// File icon, bold name, dim directory and a colored status letter. Stage and
-/// discard buttons replace the letter while the row is hovered.
+/// Checkbox, file icon, name, dim directory, how much was added and removed, and
+/// a colored status letter. The row's buttons replace the letter while hovered.
 pub(super) fn change_row(ui: &mut egui::Ui, row: &ChangeRow) -> ChangeRowResponse {
     let colors = theme::palette(ui.visuals());
     let (rect, response) = ui.allocate_exact_size(
@@ -310,8 +391,33 @@ pub(super) fn change_row(ui: &mut egui::Ui, row: &ChangeRow) -> ChangeRowRespons
     });
     let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
     let center = rect.center().y;
-    let letter_left = rect.right() - 22.0;
-    let mut x = rect.left() + 14.0;
+    let mut primary = false;
+    let mut discard = false;
+    let mut x = rect.left() + 8.0;
+    if let Some(ticked) = row.ticked {
+        let at =
+            egui::Rect::from_center_size(egui::pos2(x + TICK / 2.0, center), Vec2::splat(TICK));
+        primary = tick_box(ui, at, ticked, &path.display().to_string());
+        x += TICK + 8.0;
+    }
+    let mut letter_left = rect.right() - 22.0;
+    // In a narrow pane the name needs the room more.
+    if let Some(lines) = row.lines.filter(|_| rect.width() >= 200.0) {
+        let (added, removed) = bar_blocks(lines);
+        letter_left -= BLOCKS as f32 * 5.5 + 2.0;
+        for block in 0..added + removed {
+            let left = letter_left + 2.0 + block as f32 * 5.5;
+            painter.rect_filled(
+                egui::Rect::from_min_size(egui::pos2(left, center - 4.5), Vec2::new(4.0, 9.0)),
+                1,
+                if block < added {
+                    colors.success
+                } else {
+                    colors.error
+                },
+            );
+        }
+    }
     let file = super::file_icons::for_file(path);
     painter.text(
         egui::pos2(x, center),
@@ -360,8 +466,6 @@ pub(super) fn change_row(ui: &mut egui::Ui, row: &ChangeRow) -> ChangeRowRespons
             colors.muted,
         );
     }
-    let mut primary = false;
-    let mut discard = false;
     // The buttons stay while the row or one of them has keyboard focus so Tab
     // can reach them. Remembered across frames because they only exist once shown.
     let focus_key = response.id.with("actions_focus");
@@ -369,8 +473,9 @@ pub(super) fn change_row(ui: &mut egui::Ui, row: &ChangeRow) -> ChangeRowRespons
         .data(|data| data.get_temp::<bool>(focus_key))
         .unwrap_or(false);
     let mut focused = response.has_focus();
-    if hovered || focus_within {
-        let slots = if row.discardable { 2.0 } else { 1.0 };
+    let resolvable = row.ticked.is_none();
+    let slots = f32::from(u8::from(resolvable) + u8::from(row.discardable));
+    if slots > 0.0 && (hovered || focus_within) {
         let area = egui::Rect::from_min_max(
             egui::pos2(rect.right() - 4.0 - slots * BUTTON - 2.0, rect.top()),
             rect.right_bottom(),
@@ -386,24 +491,22 @@ pub(super) fn change_row(ui: &mut egui::Ui, row: &ChangeRow) -> ChangeRowRespons
                 Vec2::splat(BUTTON),
             )
         };
-        let primary_button = ui
-            .put(
-                button_rect(0.0),
-                egui::Button::new(row.primary_glyph).frame(false),
-            )
-            .on_hover_text(row.primary_tip);
-        focused |= primary_button.has_focus();
-        primary = super::widgets::named(primary_button, true, row.primary_tip).clicked();
+        let mut button = |slot: f32, glyph: &str, tip: &str| {
+            let button = ui
+                .put(button_rect(slot), egui::Button::new(glyph).frame(false))
+                .on_hover_text(tip);
+            focused |= button.has_focus();
+            super::widgets::named(button, true, tip).clicked()
+        };
+        if resolvable {
+            primary = button(
+                0.0,
+                icon::PLUS,
+                "Mark resolved (stage the file as it is on disk)",
+            );
+        }
         if row.discardable {
-            let discard_button = ui
-                .put(
-                    button_rect(1.0),
-                    egui::Button::new(icon::DISCARD).frame(false),
-                )
-                .on_hover_text("Discard changes to this file");
-            focused |= discard_button.has_focus();
-            discard = super::widgets::named(discard_button, true, "Discard changes to this file")
-                .clicked();
+            discard = button(slots - 1.0, icon::DISCARD, "Discard changes to this file");
         }
     } else {
         painter.text(
@@ -430,6 +533,8 @@ pub(super) struct ListRow<'a> {
     pub(super) trail: &'a str,
     pub(super) tooltip: String,
     pub(super) selected: bool,
+    /// Not pushed yet: marked with a dot before the label.
+    pub(super) waiting: bool,
 }
 
 /// A compact one-line row for secondary lists. Text truncates; the trailing
@@ -463,6 +568,9 @@ pub(super) fn list_row(ui: &mut egui::Ui, row: &ListRow) -> egui::Response {
         right -= 8.0;
     }
     let mut x = rect.left() + 20.0;
+    if row.waiting {
+        painter.circle_filled(egui::pos2(x - 9.0, center), 3.0, colors.lamp_line);
+    }
     let lead = painter.layout_no_wrap(row.lead.to_owned(), FontId::monospace(11.0), colors.muted);
     let lead_width = lead.size().x;
     painter.galley(
@@ -498,6 +606,17 @@ mod tests {
             root: PathBuf::from(root),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn the_bar_keeps_a_block_for_every_kind_of_line() {
+        let blocks = |added, removed| bar_blocks(LineCounts { added, removed });
+        assert_eq!(blocks(0, 0), (0, 0));
+        assert_eq!(blocks(10, 0), (5, 0));
+        assert_eq!(blocks(0, 3), (0, 5));
+        assert_eq!(blocks(1000, 1), (4, 1));
+        assert_eq!(blocks(1, 1000), (1, 4));
+        assert_eq!(blocks(6, 4), (3, 2));
     }
 
     #[test]

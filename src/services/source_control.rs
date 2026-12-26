@@ -44,6 +44,30 @@ impl GitChange {
         !self.is_conflict() && !matches!(self.index, ' ' | '?')
     }
 
+    /// Some of it is not in the index, so a commit would leave it out.
+    pub(crate) fn is_unstaged(&self) -> bool {
+        !self.is_conflict() && self.worktree != ' '
+    }
+
+    /// The paths that take this change out of the index as a whole. A rename
+    /// also has the deletion of its old path there.
+    pub(crate) fn unstage_paths(&self) -> Vec<PathBuf> {
+        let mut paths = vec![self.path.clone()];
+        if let ChangeKind::Renamed { from } = &self.kind {
+            paths.push(from.clone());
+        }
+        paths
+    }
+
+    /// The comparison a click opens: what is not staged yet, if anything.
+    pub(crate) fn main_side(&self) -> DiffSide {
+        match (self.index, self.worktree) {
+            ('?', _) => DiffSide::Untracked,
+            (_, ' ') => DiffSide::Staged,
+            _ => DiffSide::Working,
+        }
+    }
+
     pub(crate) fn is_submodule(&self) -> bool {
         matches!(self.kind, ChangeKind::Submodule(_))
     }
@@ -189,6 +213,8 @@ pub(crate) struct GitSnapshot {
     /// Subject of the latest commit, shown as context when amending.
     pub(crate) last_commit: Option<String>,
     pub(crate) changes: Vec<GitChange>,
+    /// Lines added and removed since the last commit, where they are known.
+    pub(crate) line_counts: std::collections::BTreeMap<PathBuf, LineCounts>,
 }
 
 /// A local or remote-tracking branch for the branch picker.
@@ -226,6 +252,9 @@ pub(crate) struct GitCommit {
     pub(crate) refs: Vec<String>,
     pub(crate) subject: String,
 }
+
+/// Fewest recent commits listed in the sidebar, when there are that many.
+pub(crate) const RECENT_COMMITS: usize = 8;
 
 /// Most commits listed per direction in the sidebar's Outgoing/Incoming lists.
 pub(crate) const SYNC_LIMIT: usize = 50;
@@ -587,7 +616,9 @@ pub(crate) trait SourceControlService: Send + Sync {
     ) -> Result<(), String>;
 }
 
+mod line_counts;
 mod undo;
+pub(crate) use line_counts::LineCounts;
 pub(crate) use undo::{DiscardBackup, UndoableCommit};
 
 pub(crate) struct LocalGit;
@@ -710,6 +741,8 @@ impl SourceControlService for LocalGit {
         let (git_dir, common_dir) = git_directories(&root);
         let remotes = read_remotes(&root);
         let last_commit = last_commit_subject(&root);
+        let unborn = matches!(parsed.head, GitHead::Unborn(_));
+        let line_counts = line_counts::read(&root, unborn, &parsed.changes);
         Ok(Some(GitSnapshot {
             remotes,
             last_commit,
@@ -722,6 +755,7 @@ impl SourceControlService for LocalGit {
             head_commit: parsed.commit,
             upstream: parsed.upstream,
             changes: parsed.changes,
+            line_counts,
         }))
     }
 

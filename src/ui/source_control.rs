@@ -1,13 +1,15 @@
 use super::{
-    Workbench,
+    Workbench, commit_box,
+    diff_inline::{self, InlineDiff},
     git_history_tab::relative_time,
     source_control_menu::repository_menu,
     source_control_rows::{
-        ChangeRow, ListRow, RepoKind, RepoRow, change_row, list_row, repo_row, repository_kind,
+        ChangeRow, ListRow, RepoKind, RepoRow, Ticked, change_row, list_row, repo_row,
+        repository_kind,
     },
     widgets::{self, RowAction, disclosure_row, explorer_row, overflow_menu},
 };
-use crate::app::view_state::{ChangeGroup, ExtraSection};
+use crate::app::view_state::{ChangeGroup, ExtraSection, GitOp};
 use crate::{
     app::command::Command,
     services::source_control::{
@@ -21,56 +23,25 @@ use std::collections::BTreeSet;
 #[derive(Clone, Copy)]
 enum SourceRow<'a> {
     Heading(ChangeGroup, usize),
-    Change(&'a GitChange, DiffSide),
+    Change(&'a GitChange),
 }
 
+/// Unresolved conflicts first, in a group of their own, then every other file
+/// once: its checkbox says how much of it the next commit takes.
 fn source_rows(snapshot: &GitSnapshot) -> Vec<SourceRow<'_>> {
-    let mut rows = Vec::with_capacity(snapshot.changes.len() * 2 + 3);
-    // Unresolved conflicts get their own group and never appear as ordinary
-    // staged or working rows.
-    let conflicts: Vec<_> = snapshot
+    let (conflicts, files): (Vec<_>, Vec<_>) = snapshot
         .changes
         .iter()
-        .filter(|change| change.is_conflict())
-        .collect();
-    if !conflicts.is_empty() {
-        rows.push(SourceRow::Heading(ChangeGroup::Conflicts, conflicts.len()));
-        rows.extend(
-            conflicts
-                .into_iter()
-                .map(|change| SourceRow::Change(change, DiffSide::Working)),
-        );
-    }
-    let staged: Vec<_> = snapshot
-        .changes
-        .iter()
-        .filter(|change| !change.is_conflict() && change.index != ' ' && change.index != '?')
-        .collect();
-    if !staged.is_empty() {
-        rows.push(SourceRow::Heading(ChangeGroup::Staged, staged.len()));
-        rows.extend(
-            staged
-                .into_iter()
-                .map(|change| SourceRow::Change(change, DiffSide::Staged)),
-        );
-    }
-    let working: Vec<_> = snapshot
-        .changes
-        .iter()
-        .filter(|change| !change.is_conflict() && change.worktree != ' ')
-        .collect();
-    if !working.is_empty() {
-        rows.push(SourceRow::Heading(ChangeGroup::Working, working.len()));
-        rows.extend(working.into_iter().map(|change| {
-            SourceRow::Change(
-                change,
-                if change.index == '?' {
-                    DiffSide::Untracked
-                } else {
-                    DiffSide::Working
-                },
-            )
-        }));
+        .partition(|change| change.is_conflict());
+    let mut rows = Vec::with_capacity(snapshot.changes.len() + 2);
+    for (group, changes) in [
+        (ChangeGroup::Conflicts, conflicts),
+        (ChangeGroup::Files, files),
+    ] {
+        if !changes.is_empty() {
+            rows.push(SourceRow::Heading(group, changes.len()));
+            rows.extend(changes.into_iter().map(SourceRow::Change));
+        }
     }
     rows
 }
@@ -141,13 +112,15 @@ pub(super) fn history_comparison(
     compare: &mut crate::app::git_history::CommitCompare,
     font: &FontId,
     line_height: f32,
+    inline: &mut bool,
     actions: &mut Vec<Command>,
 ) {
     let colors = crate::ui::theme::palette(ui.visuals());
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui.button("Back").clicked() {
             actions.push(Command::CloseCommitFile);
         }
+        diff_inline::view_choice(ui, inline);
         ui.label(RichText::new(compare.file.label()).color(colors.muted));
     });
     match &compare.result {
@@ -176,6 +149,18 @@ pub(super) fn history_comparison(
                 comparison.changed.as_deref().unwrap_or_default(),
                 Some((language, palette)),
             );
+            if *inline {
+                InlineDiff {
+                    id: "git_history_inline",
+                    comparison: &comparison,
+                    base_syntax: &base_syntax,
+                    changed_syntax: &changed_syntax,
+                    font,
+                    line_height,
+                }
+                .show(ui);
+                return;
+            }
             ui.columns(2, |columns| {
                 columns[0].label(
                     RichText::new("Parent · read-only")
@@ -657,13 +642,13 @@ impl Workbench<'_> {
         let staged_paths: Vec<_> = snapshot
             .changes
             .iter()
-            .filter(|change| !change.is_conflict() && change.index != ' ' && change.index != '?')
-            .map(|change| change.path.clone())
+            .filter(|change| change.is_staged())
+            .flat_map(GitChange::unstage_paths)
             .collect();
         let working_paths: Vec<_> = snapshot
             .changes
             .iter()
-            .filter(|change| !change.is_conflict() && change.worktree != ' ')
+            .filter(|change| change.is_unstaged())
             .map(|change| change.path.clone())
             .collect();
         let revertible_paths: Vec<_> = snapshot
@@ -694,13 +679,18 @@ impl Workbench<'_> {
             self.view.source_control.commit_focus = false;
         }
         self.view.source_control.commit_focused = response.has_focus();
-        ui.add_space(6.0);
-        let can_commit =
-            (!staged_paths.is_empty() || self.view.source_control.amend_commit) && idle;
-        if self.commit_button(ui, can_commit) || (commit_shortcut && can_commit) {
+        let missing = commit_box::missing(
+            snapshot,
+            &self.view.source_control.commit_message,
+            self.view.source_control.amend_commit,
+        );
+        self.commit_note(ui, missing);
+        let can_commit = missing.is_none() && idle;
+        let labels = commit_box::labels(snapshot, self.view.source_control.amend_commit);
+        if self.commit_button(ui, can_commit, &labels, missing) || (commit_shortcut && can_commit) {
             commands.push(Command::CommitSourceControl);
         }
-        if let Some(command) = self.sync_button(ui, snapshot, idle) {
+        if let Some(command) = self.pull_button(ui, snapshot, idle) {
             commands.push(command);
         }
         ui.add_space(4.0);
@@ -741,22 +731,14 @@ impl Workbench<'_> {
         let rows = source_rows(snapshot);
         let mut collapsed_group = false;
         for row in &rows {
-            let (change, side) = match *row {
+            let change = match *row {
                 SourceRow::Heading(group, count) => {
                     let key = (snapshot.root.clone(), group);
                     collapsed_group = self.view.source_control.collapsed_groups.contains(&key);
                     // Each action carries its own command, so order and
                     // labels can change without rewiring anything.
                     let group_actions: Vec<(RowAction, Command)> = match group {
-                        ChangeGroup::Staged => vec![(
-                            RowAction {
-                                glyph: crate::icon::X,
-                                tooltip: "Unstage all staged changes",
-                                enabled: true,
-                            },
-                            Command::UnstagePaths(staged_paths.clone()),
-                        )],
-                        ChangeGroup::Working => vec![
+                        ChangeGroup::Files => vec![
                             (
                                 RowAction {
                                     glyph: crate::icon::DISCARD,
@@ -767,9 +749,17 @@ impl Workbench<'_> {
                             ),
                             (
                                 RowAction {
-                                    glyph: crate::icon::PLUS,
-                                    tooltip: "Stage all working changes",
-                                    enabled: true,
+                                    glyph: crate::icon::MINUS,
+                                    tooltip: "Leave every file out (unstage all)",
+                                    enabled: !staged_paths.is_empty(),
+                                },
+                                Command::UnstagePaths(staged_paths.clone()),
+                            ),
+                            (
+                                RowAction {
+                                    glyph: crate::icon::CHECK,
+                                    tooltip: "Include every file (stage all)",
+                                    enabled: !working_paths.is_empty(),
                                 },
                                 Command::StagePaths(working_paths.clone()),
                             ),
@@ -787,7 +777,7 @@ impl Workbench<'_> {
                     }
                     continue;
                 }
-                SourceRow::Change(change, side) => (change, side),
+                SourceRow::Change(change) => change,
             };
             if collapsed_group {
                 continue;
@@ -803,13 +793,13 @@ impl Workbench<'_> {
                 );
                 continue;
             }
-            self.change_entry(ui, snapshot, change, side, commands);
+            self.change_entry(ui, snapshot, change, commands);
         }
         self.repository_extras(ui, snapshot, commands);
     }
 
-    /// Stashes and the commits that differ from the upstream, as collapsed
-    /// sections that appear only when they have something to show.
+    /// Recent commits, stashes and what the upstream has that this branch does
+    /// not, each shown only when it has something in it.
     fn repository_extras(
         &mut self,
         ui: &mut egui::Ui,
@@ -829,29 +819,44 @@ impl Workbench<'_> {
             source_label(ui, error, colors.error);
         }
         let now = chrono::Utc::now().timestamp();
+        let unpushed = extras.sync.outgoing.len();
         let sections = [
-            (ExtraSection::Stashes, "STASHES", extras.stashes.len()),
             (
-                ExtraSection::Outgoing,
-                "OUTGOING",
-                extras.sync.outgoing.len(),
+                ExtraSection::Recent,
+                "RECENT COMMITS",
+                extras.recent.len(),
+                unpushed,
+            ),
+            (
+                ExtraSection::Stashes,
+                "STASHES",
+                extras.stashes.len(),
+                extras.stashes.len(),
             ),
             (
                 ExtraSection::Incoming,
                 "INCOMING",
                 extras.sync.incoming.len(),
+                extras.sync.incoming.len(),
             ),
         ];
-        for (section, title, count) in sections {
-            if count == 0 {
+        for (section, title, length, count) in sections {
+            if length == 0 {
                 continue;
             }
             let key = (snapshot.root.clone(), section);
-            let open = self.view.source_control.expanded_extras.contains(&key);
-            if disclosure_row(ui, !open, title, count, &[]).toggled
-                && !self.view.source_control.expanded_extras.remove(&key)
-            {
-                self.view.source_control.expanded_extras.insert(key);
+            let toggled = &mut self.view.source_control.toggled_extras;
+            let open = section.starts_open() != toggled.contains(&key);
+            let top = ui.cursor().min;
+            if disclosure_row(ui, !open, title, count, &[]).toggled && !toggled.remove(&key) {
+                toggled.insert(key);
+            }
+            if section == ExtraSection::Recent {
+                let row = egui::Rect::from_min_size(
+                    top,
+                    egui::vec2(ui.available_width(), crate::ui::theme::row_height(ui.ctx())),
+                );
+                commands.extend(self.push_button(ui, row, snapshot));
             }
             if !open {
                 continue;
@@ -868,6 +873,7 @@ impl Workbench<'_> {
                                 trail: "",
                                 tooltip: tip.to_owned(),
                                 selected: false,
+                                waiting: false,
                             },
                         )
                         .clicked()
@@ -876,33 +882,38 @@ impl Workbench<'_> {
                         }
                     }
                 }
-                ExtraSection::Outgoing | ExtraSection::Incoming => {
-                    let commits = if section == ExtraSection::Outgoing {
-                        &extras.sync.outgoing
+                ExtraSection::Recent | ExtraSection::Incoming => {
+                    let commits = if section == ExtraSection::Recent {
+                        &extras.recent
                     } else {
                         &extras.sync.incoming
                     };
-                    let note = if section == ExtraSection::Outgoing {
-                        "Not on the upstream yet"
-                    } else {
-                        "On the upstream, not here yet (as of the last fetch)"
-                    };
                     for commit in commits {
+                        let waiting = section == ExtraSection::Recent
+                            && extras.sync.outgoing.iter().any(|out| out.id == commit.id);
+                        let note = if section == ExtraSection::Incoming {
+                            "On the upstream, not here yet (as of the last fetch)\n"
+                        } else if waiting {
+                            "Not pushed yet\n"
+                        } else {
+                            ""
+                        };
                         let response = list_row(
                             ui,
                             &ListRow {
                                 lead: &commit.id[..commit.id.len().min(7)],
                                 text: &commit.subject,
                                 trail: &relative_time(now, commit.time),
-                                tooltip: format!("{note}\n{}\n{}", commit.id, commit.author),
+                                tooltip: format!("{note}{}\n{}", commit.id, commit.author),
                                 selected: false,
+                                waiting,
                             },
                         );
                         if response.clicked() {
                             commands.push(Command::OpenHistoryAt(commit.id.clone()));
                         }
                     }
-                    if commits.len() >= crate::services::source_control::SYNC_LIMIT {
+                    if count >= crate::services::source_control::SYNC_LIMIT {
                         source_label(
                             ui,
                             &format!(
@@ -918,77 +929,145 @@ impl Workbench<'_> {
         self.view.source_control.extras.loaded = Some(extras);
     }
 
-    /// Pull when the branch is behind its upstream, otherwise Push when it is
-    /// ahead. Shows the running operation on the button that started it.
-    fn sync_button(
+    /// Pull, while the branch is behind its upstream.
+    fn pull_button(
         &mut self,
         ui: &mut egui::Ui,
         snapshot: &GitSnapshot,
         idle: bool,
     ) -> Option<Command> {
-        use crate::app::view_state::GitOp;
-        let (ahead, behind) = snapshot
-            .upstream
-            .as_ref()
-            .and_then(|upstream| upstream.ahead_behind)
-            .unwrap_or((0, 0));
-        let working = self.view.source_control.active_op.filter(|op| {
-            self.view.source_control.loading && matches!(op, GitOp::Push | GitOp::Pull)
-        });
-        let (op, count, command, glyph, tooltip) = if behind > 0 || working == Some(GitOp::Pull) {
-            (
-                GitOp::Pull,
-                behind,
-                Command::PullSourceControl,
-                crate::icon::REPO_PULL,
-                "Pull the commits this branch is missing from its upstream",
-            )
-        } else if ahead > 0 || working == Some(GitOp::Push) {
-            (
-                GitOp::Push,
-                ahead,
-                Command::PushSourceControl,
-                crate::icon::REPO_PUSH,
-                "Push this branch's local commits to its upstream",
-            )
-        } else {
+        let (_, behind) = ahead_behind(snapshot);
+        let busy = self.running_op(GitOp::Pull);
+        if behind == 0 && !busy {
             return None;
-        };
-        let colors = crate::ui::theme::palette(ui.visuals());
-        let busy = working == Some(op);
-        let noun = if count == 1 { "commit" } else { "commits" };
-        let verb = if op == GitOp::Pull { "Pull" } else { "Push" };
-        let label = if busy {
-            format!("{}…", op.progress())
-        } else {
-            format!("{glyph} {verb} {count} {noun}")
-        };
-        ui.add_space(4.0);
-        let button = egui::Button::new(RichText::new(&label).color(if idle || busy {
-            colors.text
-        } else {
-            colors.disabled_fg
-        }))
-        .min_size(egui::vec2(ui.available_width(), 24.0));
-        let response = if busy {
-            ui.add(button.sense(egui::Sense::hover()))
-        } else {
-            ui.add_enabled(idle, button)
-        };
-        if busy {
-            widgets::spinner_before_label(ui, &response, &label, colors.text);
         }
-        let response = if idle || busy {
-            response.on_hover_text(tooltip)
+        let noun = if behind == 1 { "commit" } else { "commits" };
+        ui.add_space(4.0);
+        let size = egui::vec2(ui.available_width(), 26.0);
+        remote_button(
+            ui,
+            None,
+            size,
+            GitOp::Pull,
+            &format!("{} Pull {behind} {noun}", crate::icon::REPO_PULL),
+            "Pull the commits this branch is missing from its upstream",
+            busy,
+            idle,
+        )
+        .then_some(Command::PullSourceControl)
+    }
+
+    /// Push, at the right of the recent commits. While the branch is also behind,
+    /// pulling comes first and Git would refuse the push.
+    fn push_button(
+        &mut self,
+        ui: &mut egui::Ui,
+        row: egui::Rect,
+        snapshot: &GitSnapshot,
+    ) -> Option<Command> {
+        let (ahead, behind) = ahead_behind(snapshot);
+        let busy = self.running_op(GitOp::Push);
+        if !busy && (ahead == 0 || behind > 0) {
+            return None;
+        }
+        // A narrow pane has room for the title and the count only.
+        let label = if row.width() < 220.0 {
+            format!("{} {ahead}", crate::icon::REPO_PUSH)
         } else {
-            response.on_disabled_hover_text("Another Git operation is running")
+            format!("{} Push {ahead}", crate::icon::REPO_PUSH)
         };
-        (response.clicked() && !busy).then_some(command)
+        let shown = if busy {
+            format!("{}…", GitOp::Push.progress())
+        } else {
+            label.clone()
+        };
+        let font = egui::TextStyle::Button.resolve(ui.style());
+        let text = ui
+            .painter()
+            .layout_no_wrap(shown, font, egui::Color32::PLACEHOLDER);
+        let size = egui::vec2(
+            text.size().x + 2.0 * ui.spacing().button_padding.x + 2.0,
+            22.0,
+        );
+        let rect = egui::Rect::from_min_size(
+            egui::pos2(row.right() - 4.0 - size.x, row.center().y - size.y / 2.0),
+            size,
+        );
+        remote_button(
+            ui,
+            Some(rect),
+            size,
+            GitOp::Push,
+            &label,
+            "Push this branch's local commits to its upstream",
+            busy,
+            !self.view.source_control.loading,
+        )
+        .then_some(Command::PushSourceControl)
+    }
+
+    fn running_op(&self, op: GitOp) -> bool {
+        self.view.source_control.loading && self.view.source_control.active_op == Some(op)
+    }
+
+    /// Under the message: what is missing on the left, how long the subject is
+    /// on the right. The line keeps its height so nothing below it moves.
+    fn commit_note(&self, ui: &mut egui::Ui, missing: Option<&str>) {
+        let colors = crate::ui::theme::palette(ui.visuals());
+        let (rect, _) =
+            ui.allocate_exact_size(egui::vec2(ui.available_width(), 18.0), egui::Sense::hover());
+        let font = FontId::proportional(crate::ui::theme::META_SIZE);
+        let length = commit_box::subject_length(&self.view.source_control.commit_message);
+        let mut right = rect.right() - 2.0;
+        if length > 0 {
+            let color = if length > commit_box::SUBJECT_LIMIT {
+                colors.error
+            } else {
+                colors.muted
+            };
+            let text = format!("{length} / {}", commit_box::SUBJECT_LIMIT);
+            right = ui
+                .painter()
+                .text(
+                    egui::pos2(right, rect.center().y),
+                    egui::Align2::RIGHT_CENTER,
+                    text,
+                    font.clone(),
+                    color,
+                )
+                .left()
+                - 8.0;
+            let counter = egui::Rect::from_min_max(egui::pos2(right, rect.top()), rect.max);
+            ui.interact(
+                counter,
+                ui.id().with("subject_length"),
+                egui::Sense::hover(),
+            )
+            .on_hover_text(format!(
+                "Many tools cut the first line after {} characters",
+                commit_box::SUBJECT_LIMIT
+            ));
+        }
+        if let Some(missing) = missing {
+            let left = rect.left() + 2.0;
+            let galley =
+                widgets::fit_galley(ui, missing, font, colors.muted, (right - left).max(0.0));
+            let at = egui::pos2(left, rect.center().y - galley.size().y / 2.0);
+            ui.painter().galley(at, galley, colors.muted);
+        }
     }
 
     /// The split Commit button: commit on the left, options on the right.
     /// Returns true when the primary part was clicked.
-    fn commit_button(&mut self, ui: &mut egui::Ui, can_commit: bool) -> bool {
+    fn commit_button(
+        &mut self,
+        ui: &mut egui::Ui,
+        can_commit: bool,
+        labels: &[String],
+        missing: Option<&str>,
+    ) -> bool {
+        const HEIGHT: f32 = 28.0;
+        const RADIUS: u8 = crate::ui::theme::CONTROL_RADIUS;
         const DROP: f32 = 24.0;
         let colors = crate::ui::theme::palette(ui.visuals());
         let fill = if can_commit {
@@ -1002,13 +1081,24 @@ impl Workbench<'_> {
             colors.muted
         };
         let committing = self.view.source_control.loading
-            && self.view.source_control.active_op == Some(crate::app::view_state::GitOp::Commit);
+            && self.view.source_control.active_op == Some(GitOp::Commit);
         let label = if committing {
             "Committing…".to_owned()
-        } else if self.view.source_control.amend_commit {
-            format!("{} Amend", crate::icon::CHECK)
         } else {
-            format!("{} Commit", crate::icon::CHECK)
+            let font = egui::TextStyle::Button.resolve(ui.style());
+            let room = ui.available_width() - DROP - 1.0 - 2.0 * ui.spacing().button_padding.x;
+            labels
+                .iter()
+                .find(|label| {
+                    let label = (*label).clone();
+                    let galley = ui
+                        .painter()
+                        .layout_no_wrap(label, font.clone(), colors.text);
+                    galley.size().x <= room
+                })
+                .or(labels.last())
+                .cloned()
+                .unwrap_or_default()
         };
         let (fill, text_color) = if committing {
             (colors.accent, colors.on_accent)
@@ -1022,12 +1112,12 @@ impl Workbench<'_> {
             let button = egui::Button::new(RichText::new(&label).color(text_color))
                 .fill(fill)
                 .corner_radius(egui::CornerRadius {
-                    nw: 3,
-                    sw: 3,
+                    nw: RADIUS,
+                    sw: RADIUS,
                     ne: 0,
                     se: 0,
                 })
-                .min_size(egui::vec2(width, 24.0));
+                .min_size(egui::vec2(width, HEIGHT));
             // While committing the button stays fully coloured but does nothing.
             let response = if committing {
                 ui.add(button.sense(egui::Sense::hover()))
@@ -1041,8 +1131,9 @@ impl Workbench<'_> {
                 .on_hover_text(if self.view.source_control.amend_commit {
                     "Amend the most recent commit"
                 } else {
-                    "Commit the staged changes"
+                    "Commit the ticked files"
                 })
+                .on_disabled_hover_text(missing.unwrap_or("Another Git operation is running"))
                 .clicked()
                 && !committing;
             let drop = egui::Button::new(RichText::new(crate::icon::CARET_DOWN).color(text_color))
@@ -1050,10 +1141,10 @@ impl Workbench<'_> {
                 .corner_radius(egui::CornerRadius {
                     nw: 0,
                     sw: 0,
-                    ne: 3,
-                    se: 3,
+                    ne: RADIUS,
+                    se: RADIUS,
                 })
-                .min_size(egui::vec2(DROP, 24.0));
+                .min_size(egui::vec2(DROP, HEIGHT));
             // The caret must fit its fixed slot; default padding would make it
             // wider than DROP and widen the pane by the difference every frame.
             ui.spacing_mut().button_padding.x = 2.0;
@@ -1079,18 +1170,22 @@ impl Workbench<'_> {
         ui: &mut egui::Ui,
         snapshot: &GitSnapshot,
         change: &GitChange,
-        side: DiffSide,
         commands: &mut Vec<Command>,
     ) {
-        let marker = if change.is_conflict() {
-            '!'
-        } else if side == DiffSide::Untracked {
-            'U'
-        } else if side == DiffSide::Staged {
-            change.index
-        } else {
-            change.worktree
+        let marker = match (change.index, change.worktree) {
+            _ if change.is_conflict() => '!',
+            ('?', _) => 'U',
+            (_, 'D') => 'D',
+            (' ', worktree) => worktree,
+            (index, _) => index,
         };
+        let ticked = match (change.is_staged(), change.is_unstaged()) {
+            _ if change.is_conflict() => None,
+            (true, false) => Some(Ticked::Yes),
+            (true, true) => Some(Ticked::Partly),
+            _ => Some(Ticked::No),
+        };
+        let lines = snapshot.line_counts.get(&change.path).copied();
         let submodule = match &change.kind {
             ChangeKind::Submodule(sub) => Some(*sub),
             _ => None,
@@ -1104,28 +1199,27 @@ impl Workbench<'_> {
         } else {
             hover
         };
+        let hover = match lines {
+            Some(lines) => format!("{hover}\n{} added, {} removed", lines.added, lines.removed),
+            None => hover,
+        };
+        let hover = if ticked == Some(Ticked::Partly) {
+            format!("{hover}\nPartly included: a commit takes only the staged part")
+        } else {
+            hover
+        };
         let revertible = !change.is_conflict()
             && !change.is_submodule()
             && change.index != '?'
             && change.index != 'A';
-        let (primary_glyph, primary_tip) = if side == DiffSide::Staged {
-            (crate::icon::X, "Unstage change")
-        } else if change.is_conflict() {
-            (
-                crate::icon::PLUS,
-                "Mark resolved (stage the file as it is on disk)",
-            )
-        } else {
-            (crate::icon::PLUS, "Stage change")
-        };
         let shown = change_row(
             ui,
             &ChangeRow {
                 change,
                 marker,
                 discardable: revertible,
-                primary_glyph,
-                primary_tip,
+                ticked,
+                lines,
                 hover,
             },
         );
@@ -1156,17 +1250,32 @@ impl Workbench<'_> {
                 commands.push(Command::OpenPath(snapshot.root.join(&path)));
                 ui.close();
             }
-            let primary_label = match (side, change.is_conflict()) {
-                (DiffSide::Staged, _) => "Unstage",
-                (_, true) => "Mark Resolved",
-                _ => "Stage",
-            };
-            if ui.button(primary_label).clicked() {
-                commands.push(match side {
-                    DiffSide::Staged => Command::UnstagePaths(vec![path.clone()]),
-                    _ => Command::StagePaths(vec![path.clone()]),
-                });
-                ui.close();
+            if change.is_conflict() {
+                if ui.button("Mark Resolved").clicked() {
+                    commands.push(Command::StagePaths(vec![path.clone()]));
+                    ui.close();
+                }
+            } else {
+                if change.is_unstaged() && ui.button("Stage").clicked() {
+                    commands.push(Command::StagePaths(vec![path.clone()]));
+                    ui.close();
+                }
+                if change.is_staged() && ui.button("Unstage").clicked() {
+                    commands.push(Command::UnstagePaths(change.unstage_paths()));
+                    ui.close();
+                }
+                // A partly staged file has two comparisons; a click opens the first.
+                if ticked == Some(Ticked::Partly) && !change.is_submodule() {
+                    for (label, side) in [
+                        ("Compare Unstaged Part", DiffSide::Working),
+                        ("Compare Staged Part", DiffSide::Staged),
+                    ] {
+                        if ui.button(label).clicked() {
+                            commands.push(Command::ShowSourceDiff(path.clone(), side));
+                            ui.close();
+                        }
+                    }
+                }
             }
             if revertible && ui.button("Discard Changes…").clicked() {
                 commands.push(Command::RequestSourceRevert(vec![path.clone()]));
@@ -1174,9 +1283,10 @@ impl Workbench<'_> {
             }
         });
         if shown.primary {
-            commands.push(match side {
-                DiffSide::Staged => Command::UnstagePaths(vec![change.path.clone()]),
-                _ => Command::StagePaths(vec![change.path.clone()]),
+            commands.push(if ticked == Some(Ticked::Yes) {
+                Command::UnstagePaths(change.unstage_paths())
+            } else {
+                Command::StagePaths(vec![change.path.clone()])
             });
         } else if shown.discard {
             commands.push(Command::RequestSourceRevert(vec![change.path.clone()]));
@@ -1198,7 +1308,10 @@ impl Workbench<'_> {
             // the markers can be resolved in the editor.
             commands.push(Command::OpenPath(snapshot.root.join(&change.path)));
         } else if response.clicked() {
-            commands.push(Command::ShowSourceDiff(change.path.clone(), side));
+            commands.push(Command::ShowSourceDiff(
+                change.path.clone(),
+                change.main_side(),
+            ));
         }
     }
 
@@ -1786,6 +1899,7 @@ impl Workbench<'_> {
                                         trail,
                                         tooltip: tip,
                                         selected: index == selected,
+                                        waiting: false,
                                     },
                                 );
                                 if row.clicked() {
@@ -1812,6 +1926,7 @@ impl Workbench<'_> {
                                 tooltip: "Create it from the current commit and switch to it"
                                     .into(),
                                 selected: false,
+                                waiting: false,
                             },
                         )
                         .clicked()
@@ -1827,6 +1942,7 @@ impl Workbench<'_> {
                             trail: "",
                             tooltip: "Create, rename or delete branches".into(),
                             selected: false,
+                            waiting: false,
                         },
                     )
                     .clicked()
@@ -2266,10 +2382,27 @@ impl Workbench<'_> {
                 .font_id(font_size);
         match &comparison {
             Ok(comparison) => {
-                if side == DiffSide::Working && !comparison.hunks.is_empty() {
-                    let editable_is_dirty =
-                        document_index.is_some_and(|index| self.editor.files[index].dirty);
-                    ui.horizontal_wrapped(|ui| {
+                let editable_is_dirty =
+                    document_index.is_some_and(|index| self.editor.files[index].dirty);
+                // Find works in the editable side, so it brings that side back.
+                let finding = document.is_some_and(|document| {
+                    let find = self.view.find.get(&document);
+                    find.is_some_and(|find| find.open)
+                });
+                let mut inline = self.view.source_control.diff_inline && !finding;
+                ui.add_space(5.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.add_space(8.0);
+                    let before = inline;
+                    diff_inline::view_choice(ui, &mut inline);
+                    if inline != before {
+                        self.view.source_control.diff_inline = inline;
+                        let find = document.and_then(|id| self.view.find.get_mut(&id));
+                        if let Some(find) = find {
+                            find.open = false;
+                        }
+                    }
+                    if side == DiffSide::Working && !comparison.hunks.is_empty() {
                         ui.label(RichText::new("Hunks").small().color(colors.muted));
                         for (index, hunk) in comparison.hunks.iter().enumerate() {
                             if ui
@@ -2295,8 +2428,8 @@ impl Workbench<'_> {
                                     .color(colors.muted),
                             );
                         }
-                    });
-                }
+                    }
+                });
                 let key = (relative_path.clone(), side);
                 if self.view.source_control.diff_scroll_key.as_ref() != Some(&key) {
                     self.view.source_control.diff_scroll =
@@ -2321,6 +2454,32 @@ impl Workbench<'_> {
                     comparison.changed.as_deref().unwrap_or_default(),
                     syntax_enabled.then_some((language, palette)),
                 );
+                if inline {
+                    let versions = match side {
+                        DiffSide::Staged => "HEAD to Index",
+                        DiffSide::Working => "Index to Working Tree",
+                        DiffSide::Untracked => "New file",
+                    };
+                    let note = if editable_is_dirty {
+                        "read-only · unsaved edits are not shown"
+                    } else {
+                        "read-only"
+                    };
+                    ui.horizontal(|ui| {
+                        ui.add_space(8.0);
+                        source_label(ui, &format!("{versions} · {note}"), colors.muted);
+                    });
+                    InlineDiff {
+                        id: "git_diff_inline",
+                        comparison,
+                        base_syntax: &base_syntax,
+                        changed_syntax: &changed_syntax,
+                        font: &font,
+                        line_height,
+                    }
+                    .show(ui);
+                    return;
+                }
                 let mut sync = self.view.source_control.diff_scroll;
                 ui.columns(2, |columns| {
                     columns[0].label(
@@ -2409,6 +2568,58 @@ impl Workbench<'_> {
     }
 }
 
+fn ahead_behind(snapshot: &GitSnapshot) -> (u32, u32) {
+    snapshot
+        .upstream
+        .as_ref()
+        .and_then(|upstream| upstream.ahead_behind)
+        .unwrap_or((0, 0))
+}
+
+/// Pull or Push: shows its own progress, and waits while another operation runs.
+#[allow(clippy::too_many_arguments)]
+fn remote_button(
+    ui: &mut egui::Ui,
+    rect: Option<egui::Rect>,
+    size: egui::Vec2,
+    op: GitOp,
+    label: &str,
+    tooltip: &str,
+    busy: bool,
+    idle: bool,
+) -> bool {
+    let colors = crate::ui::theme::palette(ui.visuals());
+    let label = if busy {
+        format!("{}…", op.progress())
+    } else {
+        label.to_owned()
+    };
+    let color = if idle || busy {
+        colors.text
+    } else {
+        colors.disabled_fg
+    };
+    let mut button = egui::Button::new(RichText::new(&label).color(color))
+        .wrap_mode(egui::TextWrapMode::Extend)
+        .min_size(size);
+    if busy {
+        button = button.sense(egui::Sense::hover());
+    }
+    let response = ui
+        .add_enabled_ui(idle || busy, |ui| match rect {
+            Some(rect) => ui.put(rect, button),
+            None => ui.add(button),
+        })
+        .inner;
+    if busy {
+        widgets::spinner_before_label(ui, &response, &label, colors.text);
+    }
+    let response = response
+        .on_hover_text(tooltip)
+        .on_disabled_hover_text("Another Git operation is running");
+    response.clicked() && !busy
+}
+
 type SyntaxColors = std::sync::Arc<Vec<(std::ops::Range<usize>, egui::Color32)>>;
 
 type DiffPalette = lumen_editor_surface::SyntaxPalette;
@@ -2470,7 +2681,7 @@ struct ReadOnlySource<'a> {
 
 /// Layout job for one line, coloring the parts of `syntax` that fall inside
 /// `line_start..line_start + line.len()`.
-fn highlighted_line(
+pub(super) fn highlighted_line(
     line: &str,
     line_start: usize,
     syntax: &[(std::ops::Range<usize>, egui::Color32)],
@@ -2549,6 +2760,9 @@ fn read_only_source(
         * 0.65
         + 70.0;
     let height = line_height.max(16.0);
+    // Rows touch, like the editor's, so equal lines sit level on both sides.
+    ui.spacing_mut().item_spacing.y = 0.0;
+    ui.spacing_mut().interact_size.y = height;
     let mut area = ScrollArea::both().id_salt(id).auto_shrink([false, false]);
     if let Some(line) = scroll_to_line {
         area = area.vertical_scroll_offset(line * (height + ui.spacing().item_spacing.y));
@@ -2945,28 +3159,24 @@ mod tests {
     }
 
     #[test]
-    fn staged_working_and_untracked_changes_get_distinct_rows() {
+    fn every_file_is_listed_once_however_much_of_it_is_staged() {
         let snapshot = GitSnapshot {
-            root: PathBuf::from("/workspace"),
-            branch: "main".into(),
             changes: vec![
                 GitChange::new(PathBuf::from("both.rs"), 'M', 'M'),
                 GitChange::new(PathBuf::from("new.rs"), '?', '?'),
+                GitChange::new(PathBuf::from("staged.rs"), 'M', ' '),
             ],
             ..Default::default()
         };
         let rows = source_rows(&snapshot);
-        assert!(matches!(
-            rows[0],
-            SourceRow::Heading(ChangeGroup::Staged, 1)
-        ));
-        assert!(matches!(rows[1], SourceRow::Change(_, DiffSide::Staged)));
-        assert!(matches!(
-            rows[2],
-            SourceRow::Heading(ChangeGroup::Working, 2)
-        ));
-        assert!(matches!(rows[3], SourceRow::Change(_, DiffSide::Working)));
-        assert!(matches!(rows[4], SourceRow::Change(_, DiffSide::Untracked)));
+        assert_eq!(rows.len(), 4);
+        assert!(matches!(rows[0], SourceRow::Heading(ChangeGroup::Files, 3)));
+        let sides: Vec<_> = snapshot.changes.iter().map(GitChange::main_side).collect();
+        assert_eq!(
+            sides,
+            [DiffSide::Working, DiffSide::Untracked, DiffSide::Staged],
+            "a click compares what is not staged yet"
+        );
     }
 
     #[test]
@@ -3039,7 +3249,77 @@ mod tests {
     }
 
     #[test]
-    fn conflicts_form_their_own_group_and_leave_staged_and_working_lists() {
+    fn read_only_rows_are_exactly_one_line_high() {
+        let ctx = egui::Context::default();
+        theme::configure_ui(&ctx);
+        crate::platform::fonts::configure(&ctx);
+        let output = ctx.run(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                read_only_source(
+                    ui,
+                    &ReadOnlySource {
+                        text: "first\nsecond\nthird",
+                        changed: &BTreeSet::new(),
+                        changed_background: egui::Color32::RED,
+                        id: "rows",
+                        font: &FontId::monospace(13.0),
+                        line_height: 18.0,
+                        syntax: &[],
+                    },
+                    None,
+                );
+            });
+        });
+        let distance = text_at(&output, "third").y - text_at(&output, "first").y;
+        assert!((distance - 36.0).abs() < 1.0, "{distance}");
+    }
+
+    #[test]
+    fn the_inline_view_lists_both_versions_and_find_brings_the_editor_back() {
+        let ctx = egui::Context::default();
+        theme::configure_ui(&ctx);
+        crate::platform::fonts::configure(&ctx);
+        let mut editor = EditorState::default();
+        editor.new_file();
+        let document = editor.files[0].id;
+        let mut view = ViewState::default();
+        view.source_control.diff_inline = true;
+        view.source_control.diff = Some(SourceDiffView {
+            root: PathBuf::from("/workspace"),
+            path: PathBuf::from("file.rs"),
+            side: DiffSide::Working,
+            comparison: Ok(std::sync::Arc::new(GitComparison {
+                base: "before\n".into(),
+                changed: Some("after\n".into()),
+                old_lines: [1].into(),
+                new_lines: [1].into(),
+                hunks: Vec::new(),
+            })),
+            document: Some(document),
+            diff_only_document: None,
+            opened_revision: None,
+            active: true,
+        });
+        let mut draw = |view: &mut ViewState| {
+            ctx.run(Default::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    Workbench::new(&mut editor, view, &LocalFileSystem).source_diff_editor(ui);
+                });
+            })
+        };
+        let output = draw(&mut view);
+        let (before, after) = (text_at(&output, "before"), text_at(&output, "after"));
+        assert!((before.x - after.x).abs() < 20.0 && before.y < after.y);
+        assert!(text_x(&output, "Index to Working Tree · read-only").is_some());
+
+        view.find.entry(document).or_default().open = true;
+        let output = draw(&mut view);
+        assert!(text_x(&output, "Working Tree · editable").is_some());
+        assert!(view.source_control.diff_inline, "the choice is kept");
+    }
+
+    #[test]
+    fn conflicts_form_their_own_group_above_the_other_files() {
         use crate::services::source_control::ChangeKind;
         let mut conflict = GitChange::new("both.rs", 'U', 'U');
         conflict.kind = ChangeKind::Conflict;
@@ -3055,7 +3335,7 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(headings, [("MERGE CONFLICTS", 1), ("STAGED CHANGES", 1)]);
+        assert_eq!(headings, [("MERGE CONFLICTS", 1), ("CHANGES", 1)]);
     }
 
     #[test]
@@ -3805,6 +4085,146 @@ mod tests {
         (output, taken)
     }
 
+    fn press(
+        editor: &mut EditorState,
+        view: &mut ViewState,
+        ctx: &egui::Context,
+        at: egui::Pos2,
+    ) -> Vec<Command> {
+        render_panel(
+            editor,
+            view,
+            ctx,
+            320.0,
+            vec![egui::Event::PointerMoved(at)],
+        );
+        let mut commands = Vec::new();
+        for event in click(at) {
+            commands.extend(render_panel(editor, view, ctx, 320.0, vec![event]).1);
+        }
+        commands
+    }
+
+    fn text_at(output: &egui::FullOutput, needle: &str) -> egui::Pos2 {
+        let found = output.shapes.iter().find_map(|shape| match &shape.shape {
+            egui::Shape::Text(text) if text.galley.text().contains(needle) => {
+                Some(text.pos + text.galley.size() / 2.0)
+            }
+            _ => None,
+        });
+        found.unwrap_or_else(|| panic!("{needle} is not drawn"))
+    }
+
+    #[test]
+    fn ticking_stages_the_rest_and_unticking_unstages_the_whole_file() {
+        let ctx = fixture();
+        let mut editor = EditorState::with_workspace(PathBuf::from("/workspace"));
+        let mut view = ViewState::default();
+        let mut renamed = GitChange::new("renamed.rs", 'R', ' ');
+        renamed.kind = ChangeKind::Renamed {
+            from: "before.rs".into(),
+        };
+        let changes = vec![
+            GitChange::new("part.rs", 'M', 'M'),
+            GitChange::new("plain.rs", ' ', 'M'),
+            renamed,
+        ];
+        view.source_control.snapshot = Some(repo("/workspace", "main", changes));
+        let (output, _) = render_panel(&mut editor, &mut view, &ctx, 320.0, vec![]);
+        for (name, expected) in [
+            ("part.rs", Command::StagePaths(vec!["part.rs".into()])),
+            ("plain.rs", Command::StagePaths(vec!["plain.rs".into()])),
+            (
+                "renamed.rs",
+                Command::UnstagePaths(vec!["renamed.rs".into(), "before.rs".into()]),
+            ),
+        ] {
+            let row = text_at(&output, name).y;
+            let taken = press(&mut editor, &mut view, &ctx, egui::pos2(24.0, row));
+            assert_eq!(taken, [expected], "{name}: only the box was pressed");
+        }
+        let name = text_at(&output, "plain.rs");
+        assert_eq!(
+            press(&mut editor, &mut view, &ctx, name),
+            [Command::ShowSourceDiff(
+                "plain.rs".into(),
+                DiffSide::Working
+            )]
+        );
+    }
+
+    #[test]
+    fn the_commit_button_waits_for_a_file_and_a_message_and_counts_the_subject() {
+        let ctx = fixture();
+        let mut editor = EditorState::with_workspace(PathBuf::from("/workspace"));
+        let mut view = ViewState::default();
+        let changes = vec![GitChange::new("a.rs", ' ', 'M')];
+        let mut snapshot = repo("/workspace", "main", changes);
+        snapshot.head = crate::services::source_control::GitHead::Attached("main".into());
+        view.source_control.snapshot = Some(snapshot);
+        let (output, _) = render_panel(&mut editor, &mut view, &ctx, 320.0, vec![]);
+        text_at(&output, "Tick a file to include it");
+        let button = text_at(&output, "Commit to main");
+        assert!(press(&mut editor, &mut view, &ctx, button).is_empty());
+
+        view.source_control.snapshot.as_mut().unwrap().changes[0].index = 'M';
+        let (output, _) = render_panel(&mut editor, &mut view, &ctx, 320.0, vec![]);
+        text_at(&output, "Write a message to commit");
+        assert!(press(&mut editor, &mut view, &ctx, button).is_empty());
+
+        view.source_control.commit_message = format!("{}\n\nbody", "x".repeat(73));
+        let (output, _) = render_panel(&mut editor, &mut view, &ctx, 320.0, vec![]);
+        text_at(&output, "73 / 72");
+        let button = text_at(&output, "Commit 1 file to main");
+        assert_eq!(
+            press(&mut editor, &mut view, &ctx, button),
+            [Command::CommitSourceControl],
+            "a long subject is pointed out, not refused"
+        );
+        let (output, _) = render_panel(&mut editor, &mut view, &ctx, 150.0, vec![]);
+        assert!(
+            text_x(&output, "to main").is_none(),
+            "a narrow pane shortens it"
+        );
+        text_at(&output, "Commit 1 file");
+    }
+
+    #[test]
+    fn push_sits_beside_the_commits_unless_a_pull_has_to_come_first() {
+        use crate::services::source_control::GitUpstream;
+        let ctx = fixture();
+        let mut editor = EditorState::with_workspace(PathBuf::from("/workspace"));
+        let mut view = ViewState::default();
+        let mut snapshot = repo("/workspace", "main", vec![]);
+        snapshot.upstream = Some(GitUpstream {
+            name: "origin/main".into(),
+            ahead_behind: Some((1, 0)),
+        });
+        view.source_control.snapshot = Some(snapshot);
+        view.source_control.extras.loaded = Some(extras(&[], &["add feature"], &[]));
+        let (output, _) = render_panel(&mut editor, &mut view, &ctx, 320.0, vec![]);
+        let push = text_at(&output, "Push 1");
+        assert!((push.y - text_at(&output, "RECENT COMMITS").y).abs() < 4.0);
+        assert_eq!(
+            press(&mut editor, &mut view, &ctx, push),
+            [Command::PushSourceControl]
+        );
+        assert!(
+            view.source_control.toggled_extras.is_empty(),
+            "pushing does not fold the list"
+        );
+
+        let upstream = view.source_control.snapshot.as_mut().unwrap();
+        upstream.upstream.as_mut().unwrap().ahead_behind = Some((1, 2));
+        let (output, _) = render_panel(&mut editor, &mut view, &ctx, 320.0, vec![]);
+        assert!(text_x(&output, "Push 1").is_none());
+        let pull = text_at(&output, "Pull 2 commits");
+        assert_eq!(
+            press(&mut editor, &mut view, &ctx, pull),
+            [Command::PullSourceControl]
+        );
+    }
+
     #[test]
     fn stashes_and_sync_sections_show_counts_open_on_demand_and_lead_to_their_tools() {
         let ctx = fixture();
@@ -3814,23 +4234,17 @@ mod tests {
         view.source_control.extras.loaded =
             Some(extras(&["WIP on login"], &["add feature", "fix typo"], &[]));
         let (output, _) = render_panel(&mut editor, &mut view, &ctx, 320.0, vec![]);
-        for title in ["STASHES", "OUTGOING"] {
+        for title in ["STASHES", "RECENT COMMITS"] {
             assert!(text_x(&output, title).is_some(), "{title} header");
         }
         assert!(
             text_x(&output, "INCOMING").is_none(),
             "empty lists have no section"
         );
-        assert!(
-            text_x(&output, "add feature").is_none(),
-            "sections start collapsed"
-        );
+        assert!(text_x(&output, "add feature").is_some(), "commits show");
+        assert!(text_x(&output, "WIP on login").is_none(), "stashes wait");
 
-        view.source_control.expanded_extras.insert((
-            PathBuf::from("/workspace"),
-            crate::app::view_state::ExtraSection::Outgoing,
-        ));
-        view.source_control.expanded_extras.insert((
+        view.source_control.toggled_extras.insert((
             PathBuf::from("/workspace"),
             crate::app::view_state::ExtraSection::Stashes,
         ));
@@ -3878,10 +4292,6 @@ mod tests {
         view.source_control.snapshot = Some(repo("/workspace", "main", vec![]));
         let long = "a subject far too long to fit in a narrow sidebar without being truncated";
         let mut loaded = extras(&[], &[long], &[]);
-        view.source_control.expanded_extras.insert((
-            PathBuf::from("/workspace"),
-            crate::app::view_state::ExtraSection::Outgoing,
-        ));
         view.source_control.extras.loaded = Some(loaded);
         let (output, _) = render_panel(&mut editor, &mut view, &ctx, 200.0, vec![]);
         let drawn = output
@@ -3903,7 +4313,7 @@ mod tests {
         );
         view.source_control.extras.loaded = Some(loaded);
         let (output, _) = render_panel(&mut editor, &mut view, &ctx, 200.0, vec![]);
-        assert!(text_x(&output, "OUTGOING").is_none());
+        assert!(text_x(&output, "RECENT COMMITS").is_none());
     }
 
     #[test]

@@ -553,6 +553,10 @@ fn palette_commands() -> Vec<(String, Command)> {
             format!("{}  View: Notifications", icon::BELL),
             Command::ShowNotifications,
         ),
+        (
+            format!("{}  Changes: Toggle Inline Diff", icon::GIT_BRANCH),
+            Command::ToggleInlineDiff,
+        ),
     ]
     .into_iter()
     .chain(ThemeChoice::ALL.map(|choice| {
