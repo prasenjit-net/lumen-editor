@@ -383,7 +383,7 @@ impl Command {
     pub(crate) fn apply_local(&self, editor: &mut EditorState, view: &mut ViewState) -> bool {
         match *self {
             Self::ActivateActivity(activity) => {
-                view.sidebar_visible = !(view.sidebar_visible && view.activity == activity);
+                view.sidebar_visible = true;
                 view.activity = activity;
                 // Hidden or replaced explorer views must not intercept editor shortcuts.
                 view.explorer_focused = false;

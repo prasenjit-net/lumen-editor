@@ -1,5 +1,5 @@
 use super::Workbench;
-use super::widgets::{self, HeaderAction, canvas, panel_header_with_menu, surface};
+use super::widgets::{self, HeaderAction, pane, panel_header_with_menu};
 use crate::app::command::Command;
 use crate::app::view_state::ExplorerEditKind;
 use crate::app::view_state::{Activity, ExplorerSelection};
@@ -166,121 +166,126 @@ impl Workbench<'_> {
         if !self.view.sidebar_visible {
             return;
         }
-        egui::SidePanel::left("explorer")
-            .default_width(240.0)
-            .width_range(180.0..=600.0)
-            .resizable(true)
-            .show_separator_line(false)
-            .frame(canvas(ctx))
-            .show(ctx, |ui| {
-                surface(colors.panel).show(ui, |ui| {
-                    // Width belongs to SidePanel's drag state. Setting a content
-                    // minimum from `available_size` can grow it on hover/pass 2.
-                    ui.set_min_height(ui.available_height());
-                    let explorer_actions = [
-                        HeaderAction {
-                            glyph: icon::FILE_PLUS,
-                            tooltip: "New file",
-                            command: Command::NewFile,
-                            enabled: true,
-                        },
-                        HeaderAction {
-                            glyph: icon::NEW_FOLDER,
-                            tooltip: "New folder",
-                            command: Command::NewFolder,
-                            enabled: self.editor.workspace.is_some(),
-                        },
-                        HeaderAction {
-                            glyph: icon::REFRESH,
-                            tooltip: "Refresh explorer",
-                            command: Command::RefreshExplorer,
-                            enabled: self.editor.workspace.is_some(),
-                        },
-                        HeaderAction {
-                            glyph: icon::COLLAPSE_ALL,
-                            tooltip: "Collapse folders",
-                            command: Command::CollapseFolders,
-                            enabled: self.editor.workspace.is_some(),
-                        },
-                    ];
-                    let source_actions = [HeaderAction {
-                        glyph: icon::REFRESH,
-                        tooltip: "Refresh source control and rescan repositories",
-                        command: Command::RefreshSourceControl,
+        super::side_pane::SidePane {
+            id: "explorer",
+            side: egui::panel::Side::Left,
+            default_width: 272.0,
+            width_range: 180.0..=600.0,
+            floats_below: 640.0,
+        }
+        .show(ctx, |ui| {
+            pane(ui, colors.panel, |ui| {
+                // Width belongs to SidePanel's drag state. Setting a content
+                // minimum from `available_size` can grow it on hover/pass 2.
+                ui.set_min_height(ui.available_height());
+                let explorer_actions = [
+                    HeaderAction {
+                        glyph: icon::FILE_PLUS,
+                        tooltip: "New file",
+                        command: Command::NewFile,
+                        enabled: true,
+                    },
+                    HeaderAction {
+                        glyph: icon::NEW_FOLDER,
+                        tooltip: "New folder",
+                        command: Command::NewFolder,
                         enabled: self.editor.workspace.is_some(),
-                    }];
-                    let source_menu = crate::ui::source_control_menu::panel_menu(
-                        self.editor.workspace.is_some(),
-                        !self.view.source_control.loading,
-                    );
-                    let task_scope = self.default_task_scope();
-                    let task_actions = [
-                        HeaderAction {
-                            glyph: icon::PLAY,
-                            tooltip: "Run the selected task",
-                            command: Command::RunSelectedTask,
-                            enabled: self.view.tasks.selected.is_some(),
-                        },
-                        HeaderAction {
-                            glyph: icon::PLUS,
-                            tooltip: "New task",
-                            command: Command::NewTaskEditor(task_scope),
-                            enabled: true,
-                        },
-                        HeaderAction {
-                            glyph: icon::REFRESH,
-                            tooltip: "Refresh tasks",
-                            command: Command::RefreshTasks,
-                            enabled: true,
-                        },
-                        HeaderAction {
-                            glyph: icon::FILE_CODE,
-                            tooltip: "Open the tasks file as TOML",
-                            command: Command::OpenTaskToml(task_scope),
-                            enabled: true,
-                        },
-                    ];
-                    let actions = if self.view.activity == Activity::Explorer {
-                        &explorer_actions[..]
-                    } else if self.view.activity == Activity::SourceControl {
-                        &source_actions[..]
-                    } else if self.view.activity == Activity::RunDebug {
-                        &task_actions[..]
-                    } else {
-                        &[]
-                    };
-                    let menu = (self.view.activity == Activity::SourceControl)
-                        .then_some(("Source Control actions", &source_menu[..]));
-                    if let Some(command) =
-                        panel_header_with_menu(ui, self.view.activity.title(), actions, menu)
-                    {
-                        self.command(command);
+                    },
+                    HeaderAction {
+                        glyph: icon::REFRESH,
+                        tooltip: "Refresh explorer",
+                        command: Command::RefreshExplorer,
+                        enabled: self.editor.workspace.is_some(),
+                    },
+                    HeaderAction {
+                        glyph: icon::COLLAPSE_ALL,
+                        tooltip: "Collapse folders",
+                        command: Command::CollapseFolders,
+                        enabled: self.editor.workspace.is_some(),
+                    },
+                ];
+                let source_actions = [HeaderAction {
+                    glyph: icon::REFRESH,
+                    tooltip: "Refresh source control and rescan repositories",
+                    command: Command::RefreshSourceControl,
+                    enabled: self.editor.workspace.is_some(),
+                }];
+                let source_menu = crate::ui::source_control_menu::panel_menu(
+                    self.editor.workspace.is_some(),
+                    !self.view.source_control.loading,
+                );
+                let task_scope = self.default_task_scope();
+                let task_actions = [
+                    HeaderAction {
+                        glyph: icon::PLAY,
+                        tooltip: "Run the selected task",
+                        command: Command::RunSelectedTask,
+                        enabled: self.view.tasks.selected.is_some(),
+                    },
+                    HeaderAction {
+                        glyph: icon::PLUS,
+                        tooltip: "New task",
+                        command: Command::NewTaskEditor(task_scope),
+                        enabled: true,
+                    },
+                    HeaderAction {
+                        glyph: icon::REFRESH,
+                        tooltip: "Refresh tasks",
+                        command: Command::RefreshTasks,
+                        enabled: true,
+                    },
+                    HeaderAction {
+                        glyph: icon::FILE_CODE,
+                        tooltip: "Open the tasks file as TOML",
+                        command: Command::OpenTaskToml(task_scope),
+                        enabled: true,
+                    },
+                ];
+                let actions = if self.view.activity == Activity::Explorer {
+                    &explorer_actions[..]
+                } else if self.view.activity == Activity::SourceControl {
+                    &source_actions[..]
+                } else if self.view.activity == Activity::RunDebug {
+                    &task_actions[..]
+                } else {
+                    &[]
+                };
+                let menu = (self.view.activity == Activity::SourceControl)
+                    .then_some(("Source Control actions", &source_menu[..]));
+                self.sidebar_switcher(ui);
+                // The switcher already names the view; Files names the project.
+                let title = match (&self.editor.workspace, self.view.activity) {
+                    (Some(root), Activity::Explorer) => display_name(root),
+                    (_, activity) => activity.title().to_owned(),
+                };
+                if let Some(command) = panel_header_with_menu(ui, &title, actions, menu) {
+                    self.command(command);
+                }
+                match self.view.activity {
+                    Activity::Explorer => {
+                        ScrollArea::vertical()
+                            .id_salt("explorer_scroll")
+                            .show(ui, |ui| self.explorer(ui));
                     }
-                    match self.view.activity {
-                        Activity::Explorer => {
-                            ScrollArea::vertical()
-                                .id_salt("explorer_scroll")
-                                .show(ui, |ui| self.explorer(ui));
-                        }
-                        // Inset like the header's content so inputs and labels do
-                        // not touch the pane edge.
-                        Activity::Search => {
-                            egui::Frame::NONE
-                                .inner_margin(egui::Margin::symmetric(8, 0))
-                                .show(ui, |ui| self.workspace_search_panel(ui));
-                        }
-                        Activity::SourceControl => {
-                            egui::Frame::NONE
-                                .inner_margin(egui::Margin::symmetric(8, 0))
-                                .show(ui, |ui| self.source_control_panel(ui));
-                        }
-                        Activity::RunDebug => {
-                            egui::Frame::NONE
-                                .inner_margin(egui::Margin::symmetric(8, 0))
-                                .show(ui, |ui| self.tasks_panel(ui));
-                        }
+                    // Inset like the header's content so inputs and labels do
+                    // not touch the pane edge.
+                    Activity::Search => {
+                        egui::Frame::NONE
+                            .inner_margin(egui::Margin::symmetric(8, 0))
+                            .show(ui, |ui| self.workspace_search_panel(ui));
                     }
-                });
+                    Activity::SourceControl => {
+                        egui::Frame::NONE
+                            .inner_margin(egui::Margin::symmetric(8, 0))
+                            .show(ui, |ui| self.source_control_panel(ui));
+                    }
+                    Activity::RunDebug => {
+                        egui::Frame::NONE
+                            .inner_margin(egui::Margin::symmetric(8, 0))
+                            .show(ui, |ui| self.tasks_panel(ui));
+                    }
+                }
             });
+        });
     }
 }

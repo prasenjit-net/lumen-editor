@@ -102,10 +102,10 @@ fn title_strip(ui: &mut egui::Ui, title: &str) -> bool {
     let colors = theme::palette(ui.visuals());
     let mut close = false;
     Frame::default()
-        .fill(colors.tab)
+        .fill(colors.raise)
         .corner_radius(CornerRadius {
-            nw: 5,
-            ne: 5,
+            nw: theme::PANE_RADIUS,
+            ne: theme::PANE_RADIUS,
             sw: 0,
             se: 0,
         })

@@ -1,5 +1,5 @@
 //! The tab strip shared by the Terminal, Output, Problems and task-run panels. They draw in
-//! the same bottom slot, so each lists every sibling: TERMINAL, OUTPUT, PROBLEMS, then one
+//! the same bottom slot, so each lists every sibling: Terminal, Output, Problems, then one
 //! tab per task run, keyed by `RunId`.
 use super::{Workbench, widgets::PanelTab};
 use crate::{
@@ -43,19 +43,19 @@ impl Workbench<'_> {
     pub(super) fn bottom_tab_entries(&self, active: ActiveBottom) -> Vec<BottomTabEntry> {
         let mut entries = vec![
             BottomTabEntry {
-                label: "TERMINAL".into(),
+                label: "Terminal".into(),
                 tooltip: String::new(),
                 active: active == ActiveBottom::Terminal,
                 command: Command::ShowTerminal,
             },
             BottomTabEntry {
-                label: "OUTPUT".into(),
+                label: "Output".into(),
                 tooltip: String::new(),
                 active: active == ActiveBottom::Output,
                 command: Command::ShowOutput,
             },
             BottomTabEntry {
-                label: "PROBLEMS".into(),
+                label: "Problems".into(),
                 tooltip: String::new(),
                 active: active == ActiveBottom::Problems,
                 command: Command::ShowProblems,

@@ -259,10 +259,10 @@ impl Workbench<'_> {
                                     Sense::click(),
                                 );
                                 if selected {
-                                    ui.painter().rect_filled(rect, 2, colors.active);
+                                    ui.painter().rect_filled(rect, 5, colors.active);
                                     ui.scroll_to_rect(rect, Some(Align::Center));
                                 } else if response.hovered() {
-                                    ui.painter().rect_filled(rect, 2, colors.hover);
+                                    ui.painter().rect_filled(rect, 5, colors.over);
                                 }
                                 let font = FontId::monospace(12.0);
                                 let label_end = ui.painter().text(
@@ -300,7 +300,7 @@ fn popup_frame(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     egui::Frame::new()
         .fill(colors.panel)
         .stroke(egui::Stroke::new(1.0_f32, colors.border))
-        .corner_radius(3)
+        .corner_radius(crate::ui::theme::CONTROL_RADIUS)
         .inner_margin(egui::Margin::symmetric(4, 4))
         .show(ui, add);
 }
@@ -335,7 +335,7 @@ fn signature_label(
     match &help.active_parameter {
         Some(range) => {
             append(&help.label[..range.start], colors.text, false);
-            append(&help.label[range.clone()], colors.accent, true);
+            append(&help.label[range.clone()], colors.info, true);
             append(&help.label[range.end..], colors.text, false);
         }
         None => append(&help.label, colors.text, false),

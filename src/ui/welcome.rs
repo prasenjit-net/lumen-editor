@@ -32,6 +32,13 @@ fn app_icon(ctx: &egui::Context) -> Option<egui::TextureHandle> {
     Some(texture)
 }
 
+/// The app icon at `size`, for the top bar.
+pub(super) fn paint_logo(ui: &mut egui::Ui, size: f32) {
+    if let Some(texture) = app_icon(ui.ctx()) {
+        ui.add(egui::Image::new((texture.id(), egui::Vec2::splat(size))));
+    }
+}
+
 /// One clickable line: label on the left, an optional shortcut at the right edge.
 fn link_row(
     ui: &mut egui::Ui,
@@ -43,14 +50,17 @@ fn link_row(
     let (rect, response) =
         ui.allocate_exact_size(egui::vec2(ui.available_width(), 24.0), egui::Sense::click());
     if response.hovered() {
-        ui.painter()
-            .rect_filled(rect, CornerRadius::same(3), colors.control_hover);
+        ui.painter().rect_filled(
+            rect,
+            CornerRadius::same(crate::ui::theme::ROW_RADIUS),
+            colors.control_hover,
+        );
     }
     if response.has_focus() {
         ui.painter().rect_stroke(
             rect,
-            CornerRadius::same(3),
-            Stroke::new(1.0_f32, colors.accent),
+            CornerRadius::same(crate::ui::theme::ROW_RADIUS),
+            Stroke::new(1.0_f32, colors.lamp_line),
             egui::StrokeKind::Inside,
         );
     }
@@ -87,7 +97,7 @@ fn tile(
     let colors = crate::ui::theme::palette(ui.visuals());
     let (rect, response) =
         ui.allocate_exact_size(egui::vec2(ui.available_width(), 52.0), egui::Sense::click());
-    let radius = CornerRadius::same(4);
+    let radius = CornerRadius::same(crate::ui::theme::CONTROL_RADIUS);
     if response.hovered() {
         ui.painter().rect_filled(rect, radius, colors.control_hover);
     }
@@ -97,7 +107,7 @@ fn tile(
         Stroke::new(
             1.0_f32,
             if response.has_focus() {
-                colors.accent
+                colors.lamp_line
             } else {
                 colors.float_border
             },
@@ -110,7 +120,7 @@ fn tile(
         egui::Align2::LEFT_CENTER,
         glyph,
         egui::FontId::proportional(16.0),
-        colors.warning,
+        colors.lamp_text,
     );
     painter.text(
         egui::pos2(rect.left() + 38.0, rect.top() + 17.0),

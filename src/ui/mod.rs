@@ -1,5 +1,4 @@
 //! Workbench components and shared drawing primitives.
-mod activity_bar;
 pub(crate) mod agent_install;
 mod agent_panel;
 mod bottom_tabs;
@@ -37,6 +36,8 @@ mod popup_place;
 mod problems;
 mod settings;
 pub(crate) mod shortcut;
+mod side_pane;
+mod sidebar_switcher;
 mod source_control;
 mod source_control_menu;
 mod source_control_rows;
@@ -49,6 +50,7 @@ mod task_output;
 mod tasks;
 mod terminal;
 pub(crate) mod theme;
+pub(crate) mod top_bar;
 mod welcome;
 mod widgets;
 mod workspace_search;

@@ -298,13 +298,6 @@ def _(g):
     g.seg((6.5, 3), (6.5, 13))
 
 
-@icon("SIDEBAR_RIGHT")
-def _(g):
-    panel_frame(g)
-    g.rect(10, 3.5, 3.5, 9)
-    g.seg((9.5, 3), (9.5, 13))
-
-
 @icon("PANEL_BOTTOM")
 def _(g):
     panel_frame(g)
@@ -330,12 +323,6 @@ def _(g):
     for sy, ex, ey in ((7, 1.8, 5.2), (9.5, 1.4, 9.5), (12, 2, 13.8)):
         g.seg((4.2, sy), (ex, ey), 1.1); g.seg((11.8, sy), (16 - ex, ey), 1.1)
     g.seg((8, 6.8), (8, 13), 0.9, cut=True)
-
-
-@icon("BRACKETS_CURLY", cfg='#[cfg(not(any(target_os = "macos", target_os = "windows")))]')
-def _(g):
-    left = [(6.5, 2.5), (5.3, 2.5), (5.3, 6.8), (3.5, 8), (5.3, 9.2), (5.3, 13.5), (6.5, 13.5)]
-    g.line(left, 1.2); g.line(mirror(left), 1.2)
 
 
 @icon("MINUS")

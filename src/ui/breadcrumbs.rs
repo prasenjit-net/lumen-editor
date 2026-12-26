@@ -136,7 +136,7 @@ impl Workbench<'_> {
             AlternateView::Visual(_) => (icon::TABLE, "Open Visual Editor"),
         };
         let colors = crate::ui::theme::palette(ui.visuals());
-        let (toggle_width, toggle_height) = super::task_launcher::TOGGLE_SIZE;
+        let (toggle_width, toggle_height) = (26.0_f32, 22.0_f32);
         // Padding around the glyph so the bordered button reads as a control.
         let (width, height) = (toggle_width + 6.0, toggle_height + 4.0);
         let pane = ui.max_rect();
@@ -156,7 +156,7 @@ impl Workbench<'_> {
                     )
                     .fill(colors.input)
                     .stroke(egui::Stroke::new(1.0_f32, colors.float_border))
-                    .corner_radius(3)
+                    .corner_radius(crate::ui::theme::CONTROL_RADIUS)
                     .min_size(egui::vec2(width, height)),
                 );
                 response.on_hover_text(tooltip).clicked()

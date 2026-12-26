@@ -88,7 +88,7 @@ impl Workbench<'_> {
         surface.set_typography(lumen_editor_surface::Typography {
             font_size: self.view.settings.number("editor.font_size", path),
             line_height: self.view.settings.number("editor.line_height", path),
-            bundled_font: self.view.settings.font_family(path) == "Hack",
+            font: lumen_editor_surface::EditorFont::named(&self.view.settings.font_family(path)),
         });
         surface.set_language(self.editor.files[index].language);
         let diff_lines = self.view.source_control.diff.as_ref().and_then(|diff| {
@@ -178,6 +178,8 @@ impl Workbench<'_> {
             .fill(colors.bg)
             .corner_radius(4)
             .show(ui, |ui| {
+                // Code is read, so it gets the text color rather than egui's label gray.
+                ui.visuals_mut().override_text_color = Some(colors.text);
                 let document_state = &mut self.editor.files[index];
                 ui.add_enabled_ui(!blocked, |ui| {
                     surface.show(

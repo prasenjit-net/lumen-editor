@@ -13,32 +13,51 @@ pub(crate) const META_SIZE: f32 = 11.0;
 /// Text size for section headings inside pages such as Settings.
 pub(crate) const SECTION_HEADING_SIZE: f32 = 16.0;
 
+/// Corner radii, in points: panes, then buttons and inputs, then rows in a list.
+pub(crate) const PANE_RADIUS: u8 = 10;
+pub(crate) const CONTROL_RADIUS: u8 = 7;
+pub(crate) const ROW_RADIUS: u8 = 6;
+
+/// Lumen's color roles. Yellow (`lamp*`) marks where you are: the selected row,
+/// the active tab, focus and anything waiting for you. Blue (`accent`, `info`)
+/// marks what you can do or what is running. Keep the two apart.
 #[derive(Clone, Copy)]
 pub(crate) struct Palette {
+    /// The window behind the panes: top bar, status line and gutters.
+    pub(crate) canvas: Color32,
+    /// Editor and code backgrounds.
     pub(crate) bg: Color32,
+    /// Side, bottom and agent panes.
     pub(crate) panel: Color32,
-    pub(crate) sidebar: Color32,
-    pub(crate) tab: Color32,
-    pub(crate) title: Color32,
-    pub(crate) status: Color32,
-    pub(crate) active: Color32,
+    /// One step above a pane: inputs, cards, hovered rows, floating surfaces.
+    pub(crate) raise: Color32,
+    /// Two steps above a pane: secondary buttons, badges, key caps.
+    pub(crate) over: Color32,
     pub(crate) text: Color32,
     pub(crate) muted: Color32,
     pub(crate) border: Color32,
     /// Edge of surfaces that float above the workbench (popups, dialogs, menus).
     pub(crate) float_border: Color32,
+    /// Yellow as a fill: a waiting dot, a search match.
+    pub(crate) lamp: Color32,
+    /// Yellow as a line: focus rings, active-tab and selected-row marks. Darker
+    /// than `lamp` on white, where the fill color would be too faint to see.
+    pub(crate) lamp_line: Color32,
+    /// Yellow as text or a glyph.
+    pub(crate) lamp_text: Color32,
+    /// The selected row: a wash of the lamp over a pane.
+    pub(crate) active: Color32,
+    /// Selected text.
+    pub(crate) selection: Color32,
+    /// Fill of the one primary action in a view.
     pub(crate) accent: Color32,
-    /// Text on a control filled with `accent` (white on blue, black on the
-    /// high-contrast yellow); pair them, never reach for plain white.
+    /// Text on a control filled with `accent`; pair them, never reach for plain white.
     pub(crate) on_accent: Color32,
     /// Fill for destructive confirmation buttons and the text drawn on it.
     pub(crate) danger: Color32,
     pub(crate) on_danger: Color32,
     /// Dim layer drawn over the workbench behind a blocking dialog.
     pub(crate) scrim: Color32,
-    /// Secondary text on the title strip, lighter than `muted` where the strip
-    /// is darker than an ordinary panel.
-    pub(crate) title_muted: Color32,
     pub(crate) hover: Color32,
     /// Fills for icon-only controls: pointer over, pointer down, and a toggle
     /// that is on (with its inset edge). Translucent so they work on any pane.
@@ -62,15 +81,22 @@ pub(crate) struct Palette {
     pub(crate) diff_added_text: Color32,
     pub(crate) diff_removed_highlight: Color32,
     pub(crate) diff_added_highlight: Color32,
-    pub(crate) canvas: Color32,
     pub(crate) error: Color32,
     pub(crate) warning: Color32,
     pub(crate) success: Color32,
+    /// Blue as text, a glyph or a spinner: links, folders, modified files, work
+    /// in progress.
     pub(crate) info: Color32,
     /// Subtle per-provider identity colours for History rows and provider tabs.
     pub(crate) codex: Color32,
     pub(crate) claude: Color32,
 }
+
+/// `0xRRGGBB` as a color, so the palettes below read like the design they match.
+const fn hex(rgb: u32) -> Color32 {
+    Color32::from_rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
+}
+
 impl Theme {
     pub(crate) fn resolve(choice: &str, system: Option<egui::Theme>) -> Self {
         match choice {
@@ -88,131 +114,141 @@ impl Theme {
         }
     }
     pub(crate) fn palette(self) -> Palette {
-        let dark = Palette {
-            bg: Color32::from_rgb(30, 30, 30),
-            panel: Color32::from_rgb(37, 37, 38),
-            sidebar: Color32::from_rgb(51, 51, 51),
-            tab: Color32::from_rgb(45, 45, 45),
-            title: Color32::from_rgb(60, 60, 60),
-            status: Color32::from_rgb(0, 122, 204),
-            active: Color32::from_rgb(4, 57, 94),
-            text: Color32::from_rgb(204, 204, 204),
-            muted: Color32::from_rgb(157, 157, 157),
-            border: Color32::from_rgb(43, 43, 43),
-            float_border: Color32::from_rgb(69, 69, 69),
-            accent: Color32::from_rgb(0, 122, 204),
-            on_accent: Color32::WHITE,
-            danger: Color32::from_rgb(196, 43, 28),
-            on_danger: Color32::WHITE,
-            scrim: Color32::from_black_alpha(100),
-            title_muted: Color32::from_gray(168),
-            hover: Color32::from_rgb(43, 43, 43),
-            control_hover: Color32::from_white_alpha(23),
-            control_pressed: Color32::from_white_alpha(43),
-            control_on: Color32::from_rgba_unmultiplied(0, 122, 204, 87),
-            control_on_edge: Color32::from_rgba_unmultiplied(60, 160, 232, 230),
-            button_secondary: Color32::from_rgb(58, 61, 65),
-            button_secondary_hover: Color32::from_rgb(70, 73, 78),
-            button_secondary_pressed: Color32::from_rgb(44, 47, 51),
-            disabled_bg: Color32::from_rgb(45, 45, 45),
-            disabled_fg: Color32::from_rgb(110, 110, 110),
-            checkbox_border: Color32::from_rgb(107, 107, 107),
-            input: Color32::from_rgb(49, 49, 49),
-            diff_removed_bg: Color32::from_rgb(64, 37, 37),
-            diff_added_bg: Color32::from_rgb(34, 67, 44),
-            diff_removed_text: Color32::from_rgb(244, 135, 113),
-            diff_added_text: Color32::from_rgb(137, 209, 133),
-            diff_removed_highlight: Color32::from_rgb(105, 45, 45),
-            diff_added_highlight: Color32::from_rgb(46, 91, 57),
-            canvas: Color32::from_gray(24),
-            error: Color32::from_rgb(244, 135, 113),
-            warning: Color32::from_rgb(204, 167, 0),
-            success: Color32::from_rgb(35, 209, 139),
-            info: Color32::from_rgb(117, 190, 255),
-            codex: Color32::from_rgb(78, 190, 160),
-            claude: Color32::from_rgb(217, 140, 98),
-        };
         match self {
-            Self::Dark => dark,
+            Self::Dark => Palette {
+                canvas: hex(0x0e1014),
+                bg: hex(0x171a20),
+                panel: hex(0x171a20),
+                raise: hex(0x1f232b),
+                over: hex(0x282d37),
+                text: hex(0xdde1e9),
+                muted: hex(0x8e96a6),
+                border: hex(0x2a2f3a),
+                float_border: hex(0x3a4150),
+                lamp: hex(0xffc94a),
+                lamp_line: hex(0xffc94a),
+                lamp_text: hex(0xffd265),
+                active: hex(0x2e2c24),
+                selection: hex(0x2c4c75),
+                accent: hex(0x2070d8),
+                on_accent: Color32::WHITE,
+                danger: hex(0xc93c35),
+                on_danger: Color32::WHITE,
+                scrim: Color32::from_rgba_unmultiplied(7, 8, 11, 176),
+                hover: hex(0x1f232b),
+                control_hover: Color32::from_white_alpha(18),
+                control_pressed: Color32::from_white_alpha(34),
+                control_on: Color32::from_rgba_unmultiplied(255, 201, 74, 30),
+                control_on_edge: Color32::from_rgba_unmultiplied(255, 201, 74, 150),
+                button_secondary: hex(0x282d37),
+                button_secondary_hover: hex(0x3c414b),
+                button_secondary_pressed: hex(0x1f232b),
+                disabled_bg: hex(0x1f232b),
+                disabled_fg: hex(0x6b7383),
+                checkbox_border: hex(0x6a7386),
+                input: hex(0x1f232b),
+                diff_removed_bg: hex(0x312529),
+                diff_added_bg: hex(0x1f2e2d),
+                diff_removed_text: hex(0xff7d74),
+                diff_added_text: hex(0x5fcf98),
+                diff_removed_highlight: hex(0x583638),
+                diff_added_highlight: hex(0x2a493f),
+                error: hex(0xff7d74),
+                warning: hex(0xf0a95b),
+                success: hex(0x5fcf98),
+                info: hex(0x4f9dff),
+                codex: hex(0x58c9a8),
+                claude: hex(0xe2946b),
+            },
             Self::Light => Palette {
+                canvas: hex(0xdfe3e8),
                 bg: Color32::WHITE,
-                panel: Color32::from_gray(243),
-                sidebar: Color32::from_gray(230),
-                tab: Color32::from_gray(236),
-                title: Color32::from_gray(221),
-                canvas: Color32::from_gray(218),
-                text: Color32::from_gray(40),
-                muted: Color32::from_gray(96),
-                input: Color32::WHITE,
-                border: Color32::from_gray(190),
-                float_border: Color32::from_gray(160),
-                hover: Color32::from_gray(224),
+                panel: Color32::WHITE,
+                raise: hex(0xf3f5f7),
+                over: hex(0xe6e9ee),
+                text: hex(0x1a1f28),
+                muted: hex(0x586172),
+                border: hex(0xdde1e7),
+                float_border: hex(0xbcc3ce),
+                lamp: hex(0xf5b51b),
+                lamp_line: hex(0x855a00),
+                lamp_text: hex(0x855a00),
+                active: hex(0xfff5de),
+                selection: hex(0xc4daf4),
+                accent: hex(0x0a5fc9),
+                on_accent: Color32::WHITE,
+                danger: hex(0xc02b25),
+                on_danger: Color32::WHITE,
+                scrim: Color32::from_rgba_unmultiplied(26, 31, 40, 102),
+                hover: hex(0xf3f5f7),
                 control_hover: Color32::from_black_alpha(15),
                 control_pressed: Color32::from_black_alpha(31),
-                control_on: Color32::from_rgba_unmultiplied(0, 95, 160, 41),
-                control_on_edge: Color32::from_rgb(0, 95, 160),
-                button_secondary: Color32::from_rgb(225, 228, 232),
-                button_secondary_hover: Color32::from_rgb(212, 216, 221),
-                button_secondary_pressed: Color32::from_rgb(200, 204, 209),
-                disabled_bg: Color32::from_gray(236),
-                disabled_fg: Color32::from_gray(130),
-                checkbox_border: Color32::from_gray(120),
-                active: Color32::from_rgb(190, 220, 245),
-                accent: Color32::from_rgb(0, 95, 160),
-                title_muted: Color32::from_gray(96),
-                danger: Color32::from_rgb(179, 38, 30),
-                scrim: Color32::from_black_alpha(56),
-                error: Color32::from_rgb(165, 25, 25),
-                warning: Color32::from_rgb(125, 88, 0),
-                success: Color32::from_rgb(0, 98, 54),
-                info: Color32::from_rgb(0, 95, 160),
-                codex: Color32::from_rgb(0, 120, 100),
-                claude: Color32::from_rgb(168, 84, 40),
-                diff_removed_bg: Color32::from_rgb(255, 225, 225),
-                diff_added_bg: Color32::from_rgb(219, 242, 219),
-                diff_removed_text: Color32::from_rgb(165, 25, 25),
-                diff_added_text: Color32::from_rgb(20, 105, 35),
-                diff_removed_highlight: Color32::from_rgb(245, 180, 180),
-                diff_added_highlight: Color32::from_rgb(170, 220, 170),
-                ..dark
+                control_on: Color32::from_rgba_unmultiplied(255, 201, 74, 60),
+                control_on_edge: hex(0x855a00),
+                button_secondary: hex(0xe6e9ee),
+                button_secondary_hover: hex(0xd0d3d8),
+                button_secondary_pressed: hex(0xcfd4dc),
+                disabled_bg: hex(0xf3f5f7),
+                disabled_fg: hex(0x858d9b),
+                checkbox_border: hex(0x788294),
+                input: hex(0xf3f5f7),
+                diff_removed_bg: hex(0xfbeded),
+                diff_added_bg: hex(0xe6f4ed),
+                diff_removed_text: hex(0xb02621),
+                diff_added_text: hex(0x11703f),
+                diff_removed_highlight: hex(0xf4ccca),
+                diff_added_highlight: hex(0xbae1ce),
+                error: hex(0xb02621),
+                warning: hex(0x935200),
+                success: hex(0x11703f),
+                info: hex(0x0a5fc9),
+                codex: hex(0x0d7156),
+                claude: hex(0x9c4b25),
             },
             Self::HighContrast => Palette {
+                canvas: Color32::BLACK,
                 bg: Color32::BLACK,
                 panel: Color32::BLACK,
-                sidebar: Color32::BLACK,
-                tab: Color32::BLACK,
-                title: Color32::BLACK,
-                canvas: Color32::WHITE,
+                raise: hex(0x0c0c0c),
+                over: hex(0x262626),
                 text: Color32::WHITE,
-                muted: Color32::from_gray(220),
-                input: Color32::BLACK,
-                border: Color32::WHITE,
+                muted: hex(0xd6d6d6),
+                border: hex(0x8a8a8a),
                 float_border: Color32::WHITE,
-                hover: Color32::from_gray(55),
+                lamp: hex(0xffd84a),
+                lamp_line: hex(0xffd84a),
+                lamp_text: hex(0xffe27a),
+                active: hex(0x332b0f),
+                selection: hex(0x1f4f80),
+                accent: hex(0x7ec1ff),
+                on_accent: Color32::BLACK,
+                danger: hex(0xff9d96),
+                on_danger: Color32::BLACK,
+                scrim: Color32::from_black_alpha(204),
+                hover: hex(0x262626),
                 control_hover: Color32::from_white_alpha(40),
                 control_pressed: Color32::from_white_alpha(64),
                 control_on: Color32::TRANSPARENT,
-                control_on_edge: Color32::YELLOW,
-                button_secondary: Color32::BLACK,
-                button_secondary_hover: Color32::from_gray(55),
-                button_secondary_pressed: Color32::from_gray(80),
+                control_on_edge: hex(0xffd84a),
+                button_secondary: hex(0x0c0c0c),
+                button_secondary_hover: hex(0x262626),
+                button_secondary_pressed: hex(0x404040),
                 disabled_bg: Color32::BLACK,
-                disabled_fg: Color32::from_gray(150),
+                disabled_fg: hex(0x969696),
                 checkbox_border: Color32::WHITE,
-                active: Color32::from_rgb(0, 45, 80),
-                accent: Color32::YELLOW,
-                on_accent: Color32::BLACK,
-                danger: Color32::from_rgb(255, 120, 120),
-                on_danger: Color32::BLACK,
-                scrim: Color32::from_black_alpha(140),
-                title_muted: Color32::from_gray(220),
-                error: Color32::from_rgb(255, 120, 120),
-                warning: Color32::YELLOW,
-                success: Color32::GREEN,
-                info: Color32::from_rgb(0, 255, 255),
-                codex: Color32::from_rgb(0, 255, 190),
-                claude: Color32::from_rgb(255, 170, 90),
-                ..dark
+                input: hex(0x0c0c0c),
+                diff_removed_bg: hex(0x331f1e),
+                diff_added_bg: hex(0x173023),
+                diff_removed_text: hex(0xff9d96),
+                diff_added_text: hex(0x73f0ae),
+                diff_removed_highlight: hex(0x613c39),
+                diff_added_highlight: hex(0x27523b),
+                error: hex(0xff9d96),
+                warning: hex(0xffbe70),
+                success: hex(0x73f0ae),
+                info: hex(0x7ec1ff),
+                codex: hex(0x7af0cc),
+                claude: hex(0xffb08a),
             },
         }
     }
@@ -252,34 +288,34 @@ pub(crate) fn editor_theme(scheme: &str, visuals: &egui::Visuals) -> Theme {
 pub(crate) fn syntax_palette(scheme: &str) -> lumen_editor_surface::SyntaxPalette {
     match scheme {
         "lumen-light" => lumen_editor_surface::SyntaxPalette {
-            comment: Color32::from_rgb(0, 128, 0),
-            string: Color32::from_rgb(163, 21, 21),
-            number: Color32::from_rgb(9, 134, 88),
-            keyword: Color32::from_rgb(0, 0, 255),
-            type_name: Color32::from_rgb(38, 127, 153),
-            function: Color32::from_rgb(121, 94, 38),
-            property: Color32::from_rgb(0, 0, 0),
-            tag: Color32::from_rgb(128, 0, 0),
+            comment: hex(0x626d7d),
+            string: hex(0x3c7420),
+            number: hex(0xad4514),
+            keyword: hex(0x0b55b8),
+            type_name: hex(0x08766a),
+            function: hex(0x855800),
+            property: hex(0xa82f72),
+            tag: hex(0x0b55b8),
         },
         "lumen-high-contrast" => lumen_editor_surface::SyntaxPalette {
-            comment: Color32::from_rgb(127, 255, 0),
-            string: Color32::from_rgb(255, 255, 0),
-            number: Color32::from_rgb(0, 255, 255),
-            keyword: Color32::from_rgb(255, 128, 255),
-            type_name: Color32::from_rgb(0, 255, 255),
-            function: Color32::from_rgb(255, 255, 255),
-            property: Color32::from_rgb(255, 255, 0),
-            tag: Color32::from_rgb(255, 128, 0),
+            comment: hex(0xc0c0c0),
+            string: hex(0xbff09c),
+            number: hex(0xffb994),
+            keyword: hex(0x8fc4ff),
+            type_name: hex(0x7df0df),
+            function: hex(0xffe08a),
+            property: hex(0xffaed6),
+            tag: hex(0x8fc4ff),
         },
         _ => lumen_editor_surface::SyntaxPalette {
-            comment: Color32::from_rgb(106, 153, 85),
-            string: Color32::from_rgb(206, 145, 120),
-            number: Color32::from_rgb(181, 206, 168),
-            keyword: Color32::from_rgb(197, 134, 192),
-            type_name: Color32::from_rgb(78, 201, 176),
-            function: Color32::from_rgb(220, 220, 170),
-            property: Color32::from_rgb(156, 220, 254),
-            tag: Color32::from_rgb(86, 156, 214),
+            comment: hex(0x8a93a6),
+            string: hex(0xa8d38d),
+            number: hex(0xf3a680),
+            keyword: hex(0x7fb4ff),
+            type_name: hex(0x6fd3c4),
+            function: hex(0xffd88a),
+            property: hex(0xe79dc2),
+            tag: hex(0x7fb4ff),
         },
     }
 }
@@ -295,6 +331,81 @@ pub(crate) fn motion_time(ctx: &egui::Context, seconds: f32) -> f32 {
         .data(|data| data.get_temp::<bool>(egui::Id::new("lumen_reduce_motion")))
         .unwrap_or(false);
     if reduce { 0.0 } else { seconds }
+}
+
+/// Ring the text field that has the keyboard. egui draws that edge in the color
+/// of selected text, which cannot also be the lamp. Fields that mark their own
+/// container (`skip_input_focus`) and the code editor are left alone.
+pub(crate) fn paint_input_focus(ctx: &egui::Context) {
+    let Some(id) = ctx.memory(|memory| memory.focused()) else {
+        return;
+    };
+    let skipped = ctx.data(|data| data.get_temp::<egui::Id>(egui::Id::new("lumen_no_ring")));
+    if skipped == Some(id) || egui::text_edit::TextEditState::load(ctx, id).is_none() {
+        return;
+    }
+    let Some(field) = ctx.read_response(id) else {
+        return;
+    };
+    let color = palette(&ctx.style().visuals).lamp_line;
+    ctx.layer_painter(field.layer_id)
+        .with_clip_rect(field.interact_rect.expand(1.0))
+        .rect_stroke(
+            field.rect,
+            CONTROL_RADIUS,
+            Stroke::new(1.0_f32, color),
+            egui::StrokeKind::Inside,
+        );
+}
+
+/// The field `id` sits in a container that shows focus itself.
+pub(crate) fn skip_input_focus(ctx: &egui::Context, id: egui::Id) {
+    ctx.data_mut(|data| data.insert_temp(egui::Id::new("lumen_no_ring"), id));
+}
+
+/// Height of a row in lists and trees: compact unless the user chose roomy.
+pub(crate) const COMPACT_ROW: f32 = 27.0;
+pub(crate) const ROOMY_ROW: f32 = 33.0;
+
+pub(crate) fn set_roomy_rows(ctx: &egui::Context, roomy: bool) {
+    let height = if roomy { ROOMY_ROW } else { COMPACT_ROW };
+    ctx.data_mut(|data| data.insert_temp(egui::Id::new("lumen_row_height"), height));
+}
+
+pub(crate) fn row_height(ctx: &egui::Context) -> f32 {
+    ctx.data(|data| data.get_temp(egui::Id::new("lumen_row_height")))
+        .unwrap_or(COMPACT_ROW)
+}
+
+/// Font families of the bundled interface font's heavier weights.
+pub(crate) const MEDIUM: &str = "ui-medium";
+pub(crate) const SEMIBOLD: &str = "ui-semibold";
+
+/// Record that the weight families exist. Asking egui for an unknown family
+/// panics, and contexts without the platform fonts (tests) do not have them.
+pub(crate) fn enable_font_weights(ctx: &egui::Context) {
+    ctx.data_mut(|data| data.insert_temp(egui::Id::new("lumen_font_weights"), true));
+}
+
+fn weighted(ctx: &egui::Context, family: &'static str, size: f32) -> FontId {
+    if ctx
+        .data(|data| data.get_temp(egui::Id::new("lumen_font_weights")))
+        .unwrap_or(false)
+    {
+        FontId::new(size, egui::FontFamily::Name(family.into()))
+    } else {
+        FontId::proportional(size)
+    }
+}
+
+/// Names of controls and active items.
+pub(crate) fn medium(ctx: &egui::Context, size: f32) -> FontId {
+    weighted(ctx, MEDIUM, size)
+}
+
+/// Panel titles and headings.
+pub(crate) fn semibold(ctx: &egui::Context, size: f32) -> FontId {
+    weighted(ctx, SEMIBOLD, size)
 }
 
 pub(crate) fn configure_ui(ctx: &egui::Context) {
@@ -319,8 +430,8 @@ pub(crate) fn configure_theme(ctx: &egui::Context, theme: Theme, follow_system: 
         ..Default::default()
     };
     style.spacing.item_spacing = Vec2::new(6.0, 0.0);
-    style.spacing.button_padding = Vec2::new(6.0, 2.0);
-    style.spacing.interact_size = Vec2::new(20.0, 22.0);
+    style.spacing.button_padding = Vec2::new(8.0, 3.0);
+    style.spacing.interact_size = Vec2::new(20.0, 24.0);
     style.interaction.resize_grab_radius_side = 5.0;
     style
         .text_styles
@@ -351,10 +462,10 @@ pub(crate) fn visuals(theme: Theme) -> egui::Visuals {
     };
     let visuals = &mut result;
     visuals.panel_fill = colors.bg;
-    visuals.window_fill = colors.panel;
+    visuals.window_fill = colors.raise;
     visuals.window_stroke = Stroke::new(1.0_f32, colors.float_border);
-    visuals.window_corner_radius = CornerRadius::same(6);
-    visuals.menu_corner_radius = CornerRadius::same(5);
+    visuals.window_corner_radius = CornerRadius::same(PANE_RADIUS);
+    visuals.menu_corner_radius = CornerRadius::same(PANE_RADIUS);
     // Floating surfaces read as raised above the workbench through a soft drop
     // shadow; the light theme needs a gentler one.
     let float_shadow = Shadow {
@@ -365,12 +476,12 @@ pub(crate) fn visuals(theme: Theme) -> egui::Visuals {
     };
     visuals.window_shadow = float_shadow;
     visuals.popup_shadow = float_shadow;
-    visuals.selection.bg_fill = colors.active;
+    visuals.selection.bg_fill = colors.selection;
     visuals.selection.stroke = Stroke::new(1.0_f32, colors.text);
     visuals.text_edit_bg_color = Some(colors.input);
     visuals.extreme_bg_color = colors.bg;
     visuals.weak_text_color = Some(colors.muted);
-    visuals.hyperlink_color = colors.accent;
+    visuals.hyperlink_color = colors.info;
     // egui draws its own error and warning text (validation, DragValue limits) from
     // these; keep them on the workbench palette.
     visuals.error_fg_color = colors.error;
@@ -388,7 +499,7 @@ pub(crate) fn visuals(theme: Theme) -> egui::Visuals {
         widget.weak_bg_fill = Color32::TRANSPARENT;
         widget.bg_stroke = Stroke::NONE;
         widget.fg_stroke = Stroke::new(1.0_f32, colors.text);
-        widget.corner_radius = CornerRadius::same(3);
+        widget.corner_radius = CornerRadius::same(CONTROL_RADIUS);
         widget.expansion = 0.0;
     }
     visuals.widgets.noninteractive.fg_stroke.color = colors.muted;
@@ -397,7 +508,7 @@ pub(crate) fn visuals(theme: Theme) -> egui::Visuals {
     visuals.widgets.hovered.bg_fill = colors.hover;
     visuals.widgets.hovered.weak_bg_fill = colors.button_secondary_hover;
     visuals.widgets.hovered.bg_stroke = Stroke::NONE;
-    visuals.widgets.active.bg_fill = colors.active;
+    visuals.widgets.active.bg_fill = colors.over;
     visuals.widgets.active.weak_bg_fill = colors.button_secondary_pressed;
     visuals.widgets.active.bg_stroke = Stroke::NONE;
     if theme == Theme::HighContrast {
@@ -405,9 +516,9 @@ pub(crate) fn visuals(theme: Theme) -> egui::Visuals {
         visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, colors.border);
         visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, colors.text);
     }
-    visuals.widgets.open.bg_fill = colors.active;
-    visuals.widgets.open.weak_bg_fill = colors.active;
-    visuals.widgets.open.bg_stroke.color = colors.accent;
+    visuals.widgets.open.bg_fill = colors.over;
+    visuals.widgets.open.weak_bg_fill = colors.over;
+    visuals.widgets.open.bg_stroke.color = colors.float_border;
     result
 }
 
@@ -540,19 +651,63 @@ mod tests {
                 ("action text on accent", colors.on_accent, colors.accent),
                 ("action text on danger", colors.on_danger, colors.danger),
                 ("muted on panel", colors.muted, colors.panel),
-                ("secondary on title strip", colors.title_muted, colors.title),
-                ("primary on title strip", colors.text, colors.title),
+                ("muted on canvas", colors.muted, colors.canvas),
+                ("text on canvas", colors.text, colors.canvas),
+                ("muted on a raised surface", colors.muted, colors.raise),
+                ("text on a button", colors.text, colors.button_secondary),
+                (
+                    "text on a hovered button",
+                    colors.text,
+                    colors.button_secondary_hover,
+                ),
+                ("muted on a badge", colors.muted, colors.over),
+                ("lamp text on canvas", colors.lamp_text, colors.canvas),
+                (
+                    "lamp text on a selected row",
+                    colors.lamp_text,
+                    colors.active,
+                ),
+                ("text on selected text", colors.text, colors.selection),
+                ("warning on canvas", colors.warning, colors.canvas),
+                ("error on canvas", colors.error, colors.canvas),
+                ("success on canvas", colors.success, colors.canvas),
+                ("action on canvas", colors.info, colors.canvas),
+                ("action on a raised surface", colors.info, colors.raise),
+                ("Claude on canvas", colors.claude, colors.canvas),
+                ("Codex on canvas", colors.codex, colors.canvas),
             ];
             for (name, foreground, background) in pairs {
                 let ratio = contrast(foreground, background);
                 assert!(ratio >= 4.5, "{theme:?}: {name} is {ratio:.2}:1");
             }
-            for (name, glyph) in [("success", colors.success), ("error", colors.error)] {
-                let ratio = contrast(glyph, colors.title);
+            // Lines and rings carry state without text: 3:1 is enough, but needed.
+            for (name, surface) in [
+                ("canvas", colors.canvas),
+                ("pane", colors.panel),
+                ("raised", colors.raise),
+                ("selected row", colors.active),
+            ] {
+                let ratio = contrast(colors.lamp_line, surface);
                 assert!(
                     ratio >= 3.0,
-                    "{theme:?}: {name} glyph on title is {ratio:.2}:1"
+                    "{theme:?}: lamp line on {name} is {ratio:.2}:1"
                 );
+            }
+            let ratio = contrast(colors.checkbox_border, colors.panel);
+            assert!(ratio >= 3.0, "{theme:?}: checkbox edge is {ratio:.2}:1");
+        }
+    }
+
+    #[test]
+    fn code_stays_readable_on_the_current_line_and_in_diffs() {
+        for theme in [Theme::Dark, Theme::Light, Theme::HighContrast] {
+            let colors = theme.palette();
+            let syntax = syntax_palette(theme.scheme());
+            for ink in [syntax.comment, syntax.keyword, syntax.string, colors.text] {
+                for surface in [colors.active, colors.diff_added_bg, colors.diff_removed_bg] {
+                    let ratio = contrast(ink, surface);
+                    assert!(ratio >= 4.5, "{theme:?}: {ink:?} on {surface:?} {ratio:.2}");
+                }
             }
         }
     }

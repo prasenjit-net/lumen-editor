@@ -2,7 +2,7 @@ use super::{
     Workbench,
     match_highlight::{append_highlighted, match_color},
 };
-use crate::app::{command::Command, settings::ThemeChoice};
+use crate::app::{command::Command, settings::ThemeChoice, view_state::Activity};
 use crate::icon;
 use eframe::egui::{self, FontId, TextEdit, Vec2};
 impl Workbench<'_> {
@@ -376,14 +376,18 @@ impl Workbench<'_> {
                                 colors.text,
                                 match_color(ctx),
                             );
-                            let response = ui.add_enabled(
-                                reason.is_none(),
-                                egui::Button::new(job)
-                                    .selected(selected)
-                                    .shortcut_text(shortcut)
-                                    .truncate()
-                                    .min_size(egui::vec2(ui.available_width(), 22.0)),
-                            );
+                            let size = egui::vec2(ui.available_width(), 26.0);
+                            let response = super::widgets::with_row_selection(ui, |ui| {
+                                ui.add_enabled(
+                                    reason.is_none(),
+                                    egui::Button::new(job)
+                                        .selected(selected)
+                                        .frame_when_inactive(selected)
+                                        .shortcut_text(shortcut)
+                                        .truncate()
+                                        .min_size(size),
+                                )
+                            });
                             if selected && (opening || query.changed() || up || down) {
                                 response.scroll_to_me(None);
                             }
@@ -446,6 +450,7 @@ fn command_shortcut(command: &Command) -> String {
         SplitEditor => "\\",
         ToggleAgentPanel => "Shift+A",
         ToggleOutput => "Shift+U",
+        ToggleSidebar => "B",
         Replace => {
             return if cfg!(target_os = "macos") {
                 super::shortcut::primary("Alt+F")
@@ -666,10 +671,32 @@ fn palette_commands() -> Vec<(String, Command)> {
             Command::SetColorTheme(choice),
         )
     }))
-    .chain([(
-        format!("{}  View: Problems", icon::WARNING),
-        Command::ToggleProblems,
-    )])
+    .chain([
+        (
+            format!("{}  View: Files", icon::FILES),
+            Command::ActivateActivity(Activity::Explorer),
+        ),
+        (
+            format!("{}  View: Changes", icon::GIT_BRANCH),
+            Command::ActivateActivity(Activity::SourceControl),
+        ),
+        (
+            format!("{}  View: Tasks", icon::CHECKLIST),
+            Command::ActivateActivity(Activity::RunDebug),
+        ),
+        (
+            format!("{}  View: Toggle Sidebar", icon::SIDEBAR_LEFT),
+            Command::ToggleSidebar,
+        ),
+        (
+            format!("{}  View: Toggle Bottom Panel", icon::PANEL_BOTTOM),
+            Command::ToggleBottomPanel,
+        ),
+        (
+            format!("{}  View: Problems", icon::WARNING),
+            Command::ToggleProblems,
+        ),
+    ])
     .collect()
 }
 #[cfg(test)]

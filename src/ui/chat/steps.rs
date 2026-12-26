@@ -87,7 +87,7 @@ fn summary_line(
         ui.painter().rect_stroke(
             rect,
             3.0,
-            Stroke::new(1.0_f32, colors.accent),
+            Stroke::new(1.0_f32, colors.lamp_line),
             egui::StrokeKind::Inside,
         );
     }

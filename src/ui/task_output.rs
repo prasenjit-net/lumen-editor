@@ -75,7 +75,7 @@ impl Workbench<'_> {
             .show_separator_line(panel_divider)
             .frame(super::widgets::canvas(ctx))
             .show(ctx, |ui| {
-                super::widgets::surface(colors.panel).show(ui, |ui| {
+                super::widgets::pane(ui, colors.panel, |ui| {
                     ui.set_min_size(ui.available_size());
                     // Claim the allocated height up-front so the log cannot resize the
                     // persisted panel.
@@ -196,7 +196,7 @@ impl Workbench<'_> {
                     });
                     egui::Frame::default()
                         .fill(colors.bg)
-                        .corner_radius(egui::CornerRadius::same(3))
+                        .corner_radius(crate::ui::theme::CONTROL_RADIUS)
                         .inner_margin(egui::Margin::symmetric(7, 5))
                         .show(ui, |ui| {
                             if run.is_pty() {
@@ -483,7 +483,7 @@ mod tests {
         assert!(rect_of(&output, "hello out").is_some());
         assert!(rect_of(&output, "careful err").is_some());
         assert!(rect_of(&output, "Task number 0").is_some(), "its tab");
-        assert!(rect_of(&output, "TERMINAL").is_some() && rect_of(&output, "OUTPUT").is_some());
+        assert!(rect_of(&output, "Terminal").is_some() && rect_of(&output, "Output").is_some());
         // Finishing updates the status; hiding the panel never stops the run.
         {
             let state = f.fake.process(0);

@@ -27,9 +27,10 @@ pub(crate) fn run() -> eframe::Result<()> {
         "editor",
         &format!("Lumen {} started", env!("CARGO_PKG_VERSION")),
     );
+    let requested = crate::app::capture::window_size();
     let viewport = egui::ViewportBuilder::default()
-        .with_inner_size(INNER_SIZE)
-        .with_min_inner_size([900.0, 560.0])
+        .with_inner_size(requested.unwrap_or(INNER_SIZE))
+        .with_min_inner_size(requested.unwrap_or([900.0, 560.0]))
         .with_icon(
             eframe::icon_data::from_png_bytes(include_bytes!("../assets/icons/lumen.png"))
                 .expect("bundled Lumen application icon must be a valid PNG"),

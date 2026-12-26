@@ -24,7 +24,7 @@ pub(crate) fn tool_button(
     let slot = ui.painter().add(egui::Shape::Noop);
     let response = add(ui);
     let rect = response.rect.shrink(inset);
-    let radius = CornerRadius::same(3);
+    let radius = CornerRadius::same(crate::ui::theme::CONTROL_RADIUS);
     let mut shapes = Vec::new();
     // Fills fade in and out (a moment, not a flourish). Reduced motion makes the
     // animation time zero, so they jump to their target; a control's first frame
@@ -72,13 +72,88 @@ pub(crate) fn tool_button(
             shapes.push(egui::Shape::rect_stroke(
                 rect,
                 radius,
-                Stroke::new(1.0_f32, colors.accent),
+                Stroke::new(1.0_f32, colors.lamp_line),
                 egui::StrokeKind::Inside,
             ));
         }
     }
     ui.painter().set(slot, egui::Shape::Vec(shapes));
     response
+}
+
+/// Paint a list row behind its content: the hover fill, or the lamp wash and
+/// mark of the selected row, and a ring for keyboard focus. Every list and tree
+/// uses this, so "where you are" looks the same everywhere.
+pub(crate) fn paint_row(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    selected: bool,
+    hovered: bool,
+    focused: bool,
+) {
+    use crate::ui::theme::ROW_RADIUS;
+    let colors = crate::ui::theme::palette(ui.visuals());
+    if selected || hovered {
+        let fill = if selected {
+            colors.active
+        } else {
+            colors.hover
+        };
+        ui.painter().rect_filled(rect, ROW_RADIUS, fill);
+    }
+    if selected {
+        let mark = egui::Rect::from_min_max(
+            egui::pos2(rect.left(), rect.top() + rect.height() * 0.26),
+            egui::pos2(rect.left() + 3.0, rect.bottom() - rect.height() * 0.26),
+        );
+        ui.painter().rect_filled(mark, 2, colors.lamp_line);
+    }
+    if focused {
+        // Keyboard focus is independent of selection and survives hover.
+        ui.painter().rect_stroke(
+            rect.shrink(0.5),
+            ROW_RADIUS,
+            Stroke::new(1.0_f32, colors.lamp_line),
+            egui::StrokeKind::Inside,
+        );
+    }
+}
+
+/// `Ui::selectable_label` in the colors of a selected row. egui fills it with
+/// the color of selected text, which here means something else.
+pub(crate) fn selectable(
+    ui: &mut egui::Ui,
+    selected: bool,
+    label: impl Into<egui::WidgetText>,
+) -> egui::Response {
+    with_row_selection(ui, |ui| ui.selectable_label(selected, label.into()))
+}
+
+/// `Ui::selectable_value` in the colors of a selected row.
+pub(crate) fn selectable_value<T: PartialEq>(
+    ui: &mut egui::Ui,
+    current: &mut T,
+    value: T,
+    label: impl Into<egui::WidgetText>,
+) -> egui::Response {
+    with_row_selection(ui, |ui| ui.selectable_value(current, value, label.into()))
+}
+
+/// Run `add` with selected widgets drawn like selected rows.
+pub(crate) fn with_row_selection<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let text_selection = ui.visuals().selection.bg_fill;
+    ui.visuals_mut().selection.bg_fill = crate::ui::theme::palette(ui.visuals()).active;
+    let result = add(ui);
+    ui.visuals_mut().selection.bg_fill = text_selection;
+    result
+}
+
+/// The dot that means "waiting for you".
+pub(crate) fn lamp_dot(ui: &egui::Ui, center: egui::Pos2) {
+    let colors = crate::ui::theme::palette(ui.visuals());
+    ui.painter()
+        .circle_filled(center, 6.5, colors.lamp.gamma_multiply(0.18));
+    ui.painter().circle_filled(center, 4.0, colors.lamp);
 }
 
 /// Text for a badge count: "99+" past two digits.
@@ -117,18 +192,19 @@ pub(crate) fn count_badge(
     );
 }
 
-/// A clickable item on the status bar: a translucent white fill on hover and
+/// A clickable item on the status bar: a translucent fill on hover and
 /// while pressed, and a pointing hand. Built like `tool_button`, behind the item.
 pub(crate) fn status_item(
     ui: &mut egui::Ui,
     add: impl FnOnce(&mut egui::Ui) -> egui::Response,
 ) -> egui::Response {
+    let colors = crate::ui::theme::palette(ui.visuals());
     let slot = ui.painter().add(egui::Shape::Noop);
     let response = add(ui).on_hover_cursor(egui::CursorIcon::PointingHand);
     let fill = if response.is_pointer_button_down_on() {
-        Some(Color32::from_white_alpha(56))
+        Some(colors.control_pressed)
     } else if response.hovered() {
-        Some(Color32::from_white_alpha(36))
+        Some(colors.control_hover)
     } else {
         None
     };
@@ -136,8 +212,8 @@ pub(crate) fn status_item(
         ui.painter().set(
             slot,
             egui::Shape::rect_filled(
-                response.rect.expand2(Vec2::new(4.0, 0.0)),
-                CornerRadius::same(3),
+                response.rect.expand2(Vec2::new(4.0, 2.0)),
+                CornerRadius::same(crate::ui::theme::ROW_RADIUS),
                 fill,
             ),
         );
@@ -183,10 +259,114 @@ pub(crate) fn checkbox(
             &mut widgets.active,
         ] {
             state.bg_stroke = Stroke::new(1.0_f32, colors.checkbox_border);
+            state.corner_radius = CornerRadius::same(4);
         }
         ui.checkbox(value, label)
     })
     .inner
+}
+
+/// An on/off switch with its label. Yellow is for "where you are", so on is blue.
+pub(crate) fn switch(ui: &mut egui::Ui, value: &mut bool, label: &str) -> egui::Response {
+    const TRACK: Vec2 = Vec2::new(30.0, 17.0);
+    const GAP: f32 = 9.0;
+    let colors = crate::ui::theme::palette(ui.visuals());
+    let font = egui::FontId::proportional(13.0);
+    let room = (ui.available_width() - TRACK.x - GAP).max(20.0);
+    let text = fit_galley(ui, label, font, colors.text, room);
+    let size = Vec2::new(TRACK.x + GAP + text.size().x, 24.0);
+    let (rect, mut response) = ui.allocate_exact_size(size, egui::Sense::click());
+    if response.clicked() {
+        *value = !*value;
+        response.mark_changed();
+    }
+    let on = *value;
+    let time = crate::ui::theme::motion_time(ui.ctx(), 0.12);
+    let amount = ui
+        .ctx()
+        .animate_bool_with_time(response.id.with("switch"), on, time);
+    let track = egui::Rect::from_min_size(
+        egui::pos2(rect.left(), rect.center().y - TRACK.y / 2.0),
+        TRACK,
+    );
+    let edge = if response.has_focus() {
+        colors.lamp_line
+    } else if on {
+        colors.accent
+    } else {
+        colors.checkbox_border
+    };
+    let knob = if on { colors.on_accent } else { colors.muted };
+    let painter = ui.painter();
+    painter.rect(
+        track,
+        9,
+        colors.input.lerp_to_gamma(colors.accent, amount),
+        Stroke::new(1.0_f32, edge),
+        egui::StrokeKind::Inside,
+    );
+    let from = track.left() + TRACK.y / 2.0;
+    let to = track.right() - TRACK.y / 2.0;
+    let center = egui::pos2(egui::lerp(from..=to, amount), track.center().y);
+    painter.circle_filled(center, 5.5, knob);
+    painter.galley(
+        egui::pos2(track.right() + GAP, rect.center().y - text.size().y / 2.0),
+        text,
+        colors.text,
+    );
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::Checkbox, ui.is_enabled(), on, label)
+    });
+    response
+}
+
+/// A few short, mutually exclusive choices side by side. Returns the one picked.
+pub(crate) fn segmented<'a>(
+    ui: &mut egui::Ui,
+    choices: &[&'a str],
+    current: &str,
+) -> Option<&'a str> {
+    let colors = crate::ui::theme::palette(ui.visuals());
+    let mut picked = None;
+    Frame::new()
+        .fill(colors.input)
+        .stroke(Stroke::new(1.0_f32, colors.border))
+        .corner_radius(crate::ui::theme::CONTROL_RADIUS)
+        .inner_margin(Margin::same(2))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                for choice in choices {
+                    let selected = *choice == current;
+                    let (fill, ink) = if selected {
+                        (colors.over, colors.text)
+                    } else {
+                        (Color32::TRANSPARENT, colors.muted)
+                    };
+                    let response = tool_button(ui, false, 0.0, |ui| {
+                        ui.add(
+                            egui::Button::new(RichText::new(*choice).color(ink))
+                                .fill(fill)
+                                .stroke(Stroke::NONE)
+                                .corner_radius(crate::ui::theme::ROW_RADIUS)
+                                .min_size(Vec2::new(40.0, 22.0)),
+                        )
+                    });
+                    response.widget_info(|| {
+                        egui::WidgetInfo::selected(
+                            egui::WidgetType::RadioButton,
+                            ui.is_enabled(),
+                            selected,
+                            *choice,
+                        )
+                    });
+                    if response.clicked() && !selected {
+                        picked = Some(*choice);
+                    }
+                }
+            });
+        });
+    picked
 }
 
 pub(crate) struct HeaderAction {
@@ -219,7 +399,7 @@ pub(crate) fn panel_header_with_menu(
         ui.add(
             egui::Label::new(
                 RichText::new(title)
-                    .size(crate::ui::theme::META_SIZE)
+                    .font(crate::ui::theme::semibold(ui.ctx(), 13.0))
                     .color(colors.text),
             )
             .halign(egui::Align::LEFT)
@@ -240,11 +420,24 @@ pub(crate) struct PanelTab<'a> {
     pub(crate) indicator: Option<(&'static str, Color32)>,
 }
 
+/// Text size of the tabs in a panel header.
+const TAB_TEXT: f32 = 12.5;
+
+/// The short lamp-colored mark under the active tab, centred on `x`.
+pub(crate) fn lamp_underline(ui: &egui::Ui, x: f32, y: f32) {
+    let mark = egui::Rect::from_center_size(egui::pos2(x, y), Vec2::new(22.0, 2.0));
+    let color = crate::ui::theme::palette(ui.visuals()).lamp_line;
+    ui.painter().rect_filled(mark, 1, color);
+}
+
+/// Room after an agent's name for its status glyph.
+const STATUS_WIDTH: f32 = 16.0;
+
 /// Longest a tab label may be before it is truncated with an ellipsis.
 const MAX_TAB_WIDTH: f32 = 170.0;
 
 /// Same geometry as `panel_header`, with tabs where the title would be. The
-/// active tab is underlined in the accent color; actions stay at the right.
+/// active tab carries the lamp mark; actions stay at the right.
 pub(crate) fn tabbed_panel_header(
     ui: &mut egui::Ui,
     tabs: &[PanelTab],
@@ -290,7 +483,7 @@ pub(crate) fn tabbed_panel_header_with_menu(
                             ui.add(
                                 egui::Label::new(
                                     RichText::new(tab.label)
-                                        .size(crate::ui::theme::META_SIZE)
+                                        .font(crate::ui::theme::medium(ui.ctx(), TAB_TEXT))
                                         .color(if tab.active {
                                             colors.text
                                         } else {
@@ -312,11 +505,13 @@ pub(crate) fn tabbed_panel_header_with_menu(
                     };
                     if tab.active {
                         let rect = response.rect;
-                        ui.painter().hline(
-                            rect.x_range(),
-                            rect.bottom() + 3.0,
-                            Stroke::new(1.0_f32, colors.accent),
-                        );
+                        // The status slot after an agent's name is not part of the label.
+                        let slot = if tab.indicator.is_some() {
+                            STATUS_WIDTH
+                        } else {
+                            0.0
+                        };
+                        lamp_underline(ui, rect.center().x - slot / 2.0, rect.bottom() + 5.0);
                         if reveal {
                             response.scroll_to_me(None);
                         }
@@ -341,9 +536,8 @@ fn indicated_tab(
     glyph: &str,
     color: Color32,
 ) -> egui::Response {
-    const STATUS_WIDTH: f32 = 16.0;
     let colors = crate::ui::theme::palette(ui.visuals());
-    let font = FontId::proportional(crate::ui::theme::META_SIZE);
+    let font = crate::ui::theme::medium(ui.ctx(), TAB_TEXT);
     let foreground = if tab.active {
         colors.text
     } else {
@@ -374,8 +568,8 @@ fn indicated_tab(
     if response.has_focus() {
         ui.painter().rect_stroke(
             rect.expand(2.0),
-            3.0,
-            Stroke::new(1.0_f32, colors.accent),
+            crate::ui::theme::ROW_RADIUS,
+            Stroke::new(1.0_f32, colors.lamp_line),
             egui::StrokeKind::Inside,
         );
     }
@@ -396,9 +590,9 @@ fn header_row(
     menu: Option<(&str, &[MenuEntry])>,
     draw_title: impl FnOnce(&mut egui::Ui) -> Option<Command>,
 ) -> Option<Command> {
-    const HEIGHT: f32 = 35.0;
-    const LEFT_INSET: f32 = 20.0;
-    const RIGHT_INSET: f32 = 6.0;
+    const HEIGHT: f32 = 38.0;
+    const LEFT_INSET: f32 = 13.0;
+    const RIGHT_INSET: f32 = 8.0;
     const BUTTON_SIZE: f32 = 22.0;
     const GAP: f32 = 4.0;
 
@@ -596,6 +790,15 @@ pub(crate) fn menu_entries(ui: &mut egui::Ui, entries: &[MenuEntry]) -> Option<C
     chosen
 }
 
+/// Names a group of entries in a menu.
+pub(crate) fn menu_heading(ui: &mut egui::Ui, text: &str) {
+    let color = crate::ui::theme::palette(ui.visuals()).muted;
+    let font = crate::ui::theme::semibold(ui.ctx(), crate::ui::theme::META_SIZE);
+    ui.add_space(3.0);
+    ui.label(RichText::new(text).font(font).color(color));
+    ui.add_space(3.0);
+}
+
 /// Gap above an empty state's content: generous in a tall pane, small enough in a
 /// short split group that the title and its actions are not pushed out of view.
 pub(crate) fn empty_state_top(ui: &egui::Ui) -> f32 {
@@ -673,13 +876,13 @@ pub(crate) fn disclosure_row(
 ) -> DisclosureOutcome {
     const BUTTON: f32 = 20.0;
     let colors = crate::ui::theme::palette(ui.visuals());
-    let (rect, response) =
-        ui.allocate_exact_size(Vec2::new(ui.available_width(), 22.0), egui::Sense::click());
+    let height = crate::ui::theme::row_height(ui.ctx());
+    let (rect, response) = ui.allocate_exact_size(
+        Vec2::new(ui.available_width(), height),
+        egui::Sense::click(),
+    );
     let hovered = ui.rect_contains_pointer(rect);
-    if hovered {
-        ui.painter()
-            .rect_filled(rect, CornerRadius::ZERO, colors.hover);
-    }
+    paint_row(ui, rect, false, hovered, response.has_focus());
     response.widget_info(|| {
         egui::WidgetInfo::labeled(egui::WidgetType::Button, true, format!("{title} {count}"))
     });
@@ -758,25 +961,73 @@ pub(crate) fn disclosure_row(
     }
 }
 
-pub(crate) fn surface(fill: Color32) -> Frame {
-    Frame::default()
+/// A workbench pane: rounded, with a hairline edge drawn over its content so
+/// nothing inside can hide the corners. The edge warms up while the keyboard is
+/// in the pane.
+pub(crate) fn pane<R>(
+    ui: &mut egui::Ui,
+    fill: Color32,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<R> {
+    let colors = crate::ui::theme::palette(ui.visuals());
+    let radius = crate::ui::theme::PANE_RADIUS;
+    let output = Frame::default()
         .fill(fill)
-        .corner_radius(CornerRadius::same(5))
+        .corner_radius(radius)
+        .show(ui, |ui| {
+            ui.set_clip_rect(ui.clip_rect().intersect(ui.max_rect()));
+            add(ui)
+        });
+    let rect = output.response.rect;
+    // Content that fills the pane (the editor) would square off its corners.
+    // A floating pane has other panes behind it and no such content.
+    if ui.layer_id().order == egui::Order::Background {
+        ui.painter()
+            .with_clip_rect(rect.intersect(ui.clip_rect()))
+            .rect_stroke(
+                rect,
+                radius,
+                Stroke::new(f32::from(radius) / 2.0, colors.canvas),
+                egui::StrokeKind::Outside,
+            );
+    }
+    let focused = ui
+        .memory(|memory| memory.focused())
+        .and_then(|id| ui.ctx().read_response(id))
+        .is_some_and(|focus| {
+            focus.layer_id == ui.layer_id() && rect.contains(focus.interact_rect.center())
+        });
+    let edge = if focused {
+        colors.border.lerp_to_gamma(colors.lamp_line, 0.48)
+    } else {
+        colors.border
+    };
+    ui.painter().rect_stroke(
+        rect,
+        radius,
+        Stroke::new(1.0_f32, edge),
+        egui::StrokeKind::Inside,
+    );
+    output
 }
 /// Frame shared by every surface that floats above the editor: quick inputs,
 /// prompts and dialogs. The drop shadow comes from the theme's window shadow.
 pub(crate) fn floating_frame(ctx: &egui::Context) -> Frame {
     let colors = crate::ui::theme::palette(&ctx.style().visuals);
     Frame::window(&ctx.style())
-        .fill(colors.panel)
-        .corner_radius(CornerRadius::same(6))
+        .fill(colors.raise)
+        .corner_radius(crate::ui::theme::PANE_RADIUS)
         .stroke(Stroke::new(1.0_f32, colors.float_border))
 }
+/// The window behind the panes. Neighbouring panes each add half the gutter.
 pub(crate) fn canvas(ctx: &egui::Context) -> Frame {
     Frame::default()
         .fill(crate::ui::theme::palette(&ctx.style().visuals).canvas)
-        .inner_margin(Margin::same(2))
+        .inner_margin(Margin::same(GUTTER / 2))
 }
+/// Space between panes, and between panes and the window's sides.
+pub(crate) const GUTTER: i8 = 6;
+
 pub(crate) fn explorer_row(
     ui: &mut egui::Ui,
     text: String,
@@ -786,6 +1037,8 @@ pub(crate) fn explorer_row(
     explorer_row_with_icon(ui, None, None, text, None, indent, selected)
 }
 
+/// Gap between a pane's edge and the rows of a tree.
+const ROW_INSET: f32 = 6.0;
 /// Width reserved at a row's right edge for its Git status letter.
 const BADGE_COLUMN: f32 = 20.0;
 
@@ -815,28 +1068,18 @@ pub(crate) fn explorer_row_with_icon(
     selected: bool,
 ) -> egui::Response {
     let colors = crate::ui::theme::palette(ui.visuals());
-    let (rect, response) =
-        ui.allocate_exact_size(Vec2::new(ui.available_width(), 22.0), egui::Sense::click());
-    if selected || response.hovered() {
-        ui.painter().rect_filled(
-            rect,
-            CornerRadius::ZERO,
-            if selected {
-                colors.active
-            } else {
-                colors.hover
-            },
-        );
-    }
-    if response.has_focus() {
-        // Keyboard focus is independent of selection and survives hover.
-        ui.painter().rect_stroke(
-            rect.shrink(1.0),
-            CornerRadius::same(2),
-            Stroke::new(1.0_f32, colors.accent),
-            egui::StrokeKind::Inside,
-        );
-    }
+    let height = crate::ui::theme::row_height(ui.ctx());
+    let (rect, response) = ui.allocate_exact_size(
+        Vec2::new(ui.available_width(), height),
+        egui::Sense::click(),
+    );
+    paint_row(
+        ui,
+        rect.shrink2(Vec2::new(ROW_INSET, 0.0)),
+        selected,
+        response.hovered(),
+        response.has_focus(),
+    );
     let spoken = match badge {
         Some(badge) => format!("{text}, {}", git_badge_label(badge)),
         None => text.clone(),
@@ -845,7 +1088,7 @@ pub(crate) fn explorer_row_with_icon(
         egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, selected, &spoken)
     });
     let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
-    let mut x = rect.left() + indent as f32;
+    let mut x = rect.left() + ROW_INSET + indent as f32;
     if let Some(caret) = caret {
         painter.text(
             egui::pos2(x, rect.center().y),
@@ -876,7 +1119,7 @@ pub(crate) fn explorer_row_with_icon(
         &text,
         FontId::proportional(13.0),
         name_color,
-        rect.right() - badge_width - x - 6.0,
+        rect.right() - ROW_INSET - badge_width - x - 4.0,
     );
     painter.galley(
         egui::pos2(x, rect.center().y - name.size().y / 2.0),
@@ -885,7 +1128,10 @@ pub(crate) fn explorer_row_with_icon(
     );
     if let Some(badge) = badge {
         painter.text(
-            egui::pos2(rect.right() - BADGE_COLUMN / 2.0 - 2.0, rect.center().y),
+            egui::pos2(
+                rect.right() - ROW_INSET - BADGE_COLUMN / 2.0,
+                rect.center().y,
+            ),
             egui::Align2::CENTER_CENTER,
             badge,
             FontId::proportional(11.5),
@@ -893,22 +1139,6 @@ pub(crate) fn explorer_row_with_icon(
         );
     }
     response
-}
-pub(crate) fn icon_button(ui: &mut egui::Ui, icon: &str, selected: bool) -> egui::Response {
-    let colors = crate::ui::theme::palette(ui.visuals());
-    tool_button(ui, false, 4.0, |ui| {
-        ui.add(
-            egui::Button::new(RichText::new(icon).size(24.0).color(if selected {
-                colors.text
-            } else {
-                colors.muted
-            }))
-            .fill(Color32::TRANSPARENT)
-            .stroke(Stroke::NONE)
-            .corner_radius(CornerRadius::ZERO)
-            .min_size(Vec2::splat(48.0)),
-        )
-    })
 }
 pub(crate) fn file_icon(path: &Path) -> &'static str {
     match path
@@ -1008,7 +1238,7 @@ mod tests {
         collect(&run(id.get()));
         let output = run(None);
         collect(&output);
-        let accent = crate::ui::theme::Theme::Dark.palette().accent;
+        let accent = crate::ui::theme::Theme::Dark.palette().lamp_line;
         assert!(output.shapes.iter().any(|shape| matches!(
             &shape.shape,
             egui::Shape::Rect(rect) if rect.stroke.color == accent
@@ -1312,6 +1542,83 @@ mod tests {
         }
     }
 
+    fn click_events(pos: egui::Pos2, pressed: bool) -> Vec<egui::Event> {
+        vec![
+            egui::Event::PointerMoved(pos),
+            egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ]
+    }
+
+    #[test]
+    fn a_switch_flips_on_click_and_says_its_state() {
+        let ctx = egui::Context::default();
+        configure_ui(&ctx);
+        ctx.enable_accesskit();
+        let mut value = false;
+        let mut draw = |events| {
+            let mut state = None;
+            let output = ctx.run(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        let response = switch(ui, &mut value, "Word wrap");
+                        state = Some((response.rect, response.changed()));
+                    });
+                },
+            );
+            let toggled = output
+                .platform_output
+                .accesskit_update
+                .iter()
+                .flat_map(|update| update.nodes.iter())
+                .find(|(_, node)| node.label() == Some("Word wrap"))
+                .map(|(_, node)| format!("{:?}", node.toggled()));
+            (state.unwrap(), toggled)
+        };
+        let ((rect, _), toggled) = draw(vec![]);
+        assert_eq!(toggled.as_deref(), Some("Some(False)"));
+        draw(click_events(rect.center(), true));
+        let ((_, changed), toggled) = draw(click_events(rect.center(), false));
+        assert!(changed);
+        assert_eq!(toggled.as_deref(), Some("Some(True)"));
+    }
+
+    #[test]
+    fn a_segment_reports_only_a_new_choice() {
+        let ctx = egui::Context::default();
+        configure_ui(&ctx);
+        let draw = |events| {
+            let mut picked = None;
+            let output = ctx.run(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        picked = segmented(ui, &["compact", "roomy"], "compact");
+                    });
+                },
+            );
+            (picked, output)
+        };
+        for (label, expected) in [("roomy", Some("roomy")), ("compact", None)] {
+            let (_, output) = draw(vec![]);
+            let text = text_shape(&output, label);
+            let at = egui::Rect::from_min_size(text.pos, text.galley.size()).center();
+            draw(click_events(at, true));
+            assert_eq!(draw(click_events(at, false)).0, expected);
+        }
+    }
+
     fn actions() -> [HeaderAction; 3] {
         [
             HeaderAction {
@@ -1358,7 +1665,7 @@ mod tests {
                     .show(ctx, |ui| {
                         clicked = panel_header(ui, title, actions);
                         assert!(
-                            (ui.cursor().top() - 35.0).abs() < 0.1,
+                            (ui.cursor().top() - 38.0).abs() < 0.1,
                             "header height must stay fixed: {}",
                             ui.cursor().top()
                         );
@@ -1386,11 +1693,11 @@ mod tests {
         for width in [180.0, 240.0, 600.0] {
             let (_, output) = header_frame(&ctx, width, "EXPLORER", &actions(), vec![]);
             let title = text_shape(&output, "EXPLORER");
-            assert!((title.pos.x - 20.0).abs() < 0.1);
+            assert!((title.pos.x - 13.0).abs() < 0.1);
             for (index, glyph) in ["N", "O", "F"].iter().enumerate() {
                 let text = text_shape(&output, glyph);
                 let center = text.pos.x + text.galley.size().x / 2.0;
-                assert!((center - (width - 69.0 + index as f32 * 26.0)).abs() < 0.6);
+                assert!((center - (width - 71.0 + index as f32 * 26.0)).abs() < 0.6);
             }
             assert!(title.pos.x + title.galley.size().x < width - 80.0);
         }
@@ -1409,7 +1716,7 @@ mod tests {
             for width in [180.0, 240.0, 600.0] {
                 let (_, output) = header_frame(&ctx, width, activity.title(), &[], vec![]);
                 assert!(
-                    (text_shape(&output, activity.title()).pos.x - 20.0).abs() < 0.1,
+                    (text_shape(&output, activity.title()).pos.x - 13.0).abs() < 0.1,
                     "title x: {}",
                     text_shape(&output, activity.title()).pos.x
                 );
@@ -1440,7 +1747,7 @@ mod tests {
                 .enumerate()
             {
                 header_frame(&ctx, width, "EXPLORER", &actions(), vec![]);
-                let pos = egui::pos2(width - 69.0 + index as f32 * 26.0, 17.5);
+                let pos = egui::pos2(width - 71.0 + index as f32 * 26.0, 17.5);
                 let button_event = |pressed| egui::Event::PointerButton {
                     pos,
                     button: egui::PointerButton::Primary,

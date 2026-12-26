@@ -24,6 +24,16 @@ pub(crate) const SCHEMA: SectionSchema = SectionSchema {
             document: false,
         },
         Setting {
+            id: "workbench.density",
+            default: DefaultValue::Choice("compact"),
+            name: "Row Height",
+            category: "Appearance",
+            help: "How tightly lists and trees are packed.",
+            aliases: "density compact roomy spacing list tree",
+            control: Control::Choice(&["compact", "roomy"]),
+            document: false,
+        },
+        Setting {
             id: "workbench.reduce_motion",
             default: DefaultValue::Bool(false),
             name: "Reduce Motion",

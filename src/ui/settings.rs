@@ -72,7 +72,7 @@ impl Workbench<'_> {
                 enabled: true,
             },
         ];
-        if let Some(command) = panel_header(ui, "SETTINGS", &actions) {
+        if let Some(command) = panel_header(ui, "Settings", &actions) {
             self.command(command);
         }
         // Inset the body like the header's content instead of touching the pane edge.
@@ -109,7 +109,8 @@ impl Workbench<'_> {
                                                     && matches(&self.view.settings, setting)
                                             })
                                             .count();
-                                        ui.selectable_value(
+                                        crate::ui::widgets::selectable_value(
+                                            ui,
                                             &mut self.view.settings.category,
                                             category.into(),
                                             format!("{} ({count})", category_label(category)),
@@ -174,9 +175,9 @@ fn toolbar(ui: &mut egui::Ui, state: &mut SettingsState, wide: bool) {
     ui.add_space(6.0);
     ui.horizontal_wrapped(|ui| {
         // Scope chooses which file edits go to; the filters below only narrow the list.
-        ui.selectable_value(&mut state.scope, Scope::User, "User");
+        crate::ui::widgets::selectable_value(ui, &mut state.scope, Scope::User, "User");
         ui.add_enabled_ui(state.root.is_some(), |ui| {
-            ui.selectable_value(&mut state.scope, Scope::Project, "Project");
+            crate::ui::widgets::selectable_value(ui, &mut state.scope, Scope::Project, "Project");
         })
         .response
         .on_hover_text("Project overrides User settings. Open a folder to enable this scope.");
@@ -187,10 +188,7 @@ fn toolbar(ui: &mut egui::Ui, state: &mut SettingsState, wide: bool) {
             (format!("Pending · {pending}"), "@pending"),
         ] {
             let on = state.query.trim() == filter;
-            if ui
-                .selectable_label(on, RichText::new(label).small())
-                .clicked()
-            {
+            if crate::ui::widgets::selectable(ui, on, RichText::new(label).small()).clicked() {
                 state.query = if on { String::new() } else { filter.into() };
             }
         }
@@ -213,7 +211,8 @@ fn toolbar(ui: &mut egui::Ui, state: &mut SettingsState, wide: bool) {
             .selected_text(category_label(&state.category))
             .show_ui(ui, |ui| {
                 for category in categories() {
-                    ui.selectable_value(
+                    crate::ui::widgets::selectable_value(
+                        ui,
                         &mut state.category,
                         category.into(),
                         category_label(category),
@@ -474,7 +473,7 @@ fn setting_row(ui: &mut egui::Ui, state: &mut SettingsState, setting: &Setting) 
         ui.painter().vline(
             left - 6.0,
             top..=ui.cursor().top(),
-            egui::Stroke::new(2.0_f32, colors.accent),
+            egui::Stroke::new(2.0_f32, colors.info),
         );
     }
     ui.add_space(6.0);
@@ -487,15 +486,24 @@ fn control(ui: &mut egui::Ui, setting: &Setting, value: &mut Value) -> bool {
             .on_hover_text(setting.name)
             .changed(),
         (Control::Bool, Value::Bool(value)) => {
-            super::widgets::checkbox(ui, value, setting.name).changed()
+            super::widgets::switch(ui, value, setting.name).changed()
         }
         (Control::Choice(choices), Value::Choice(value)) => {
+            // Short lists are shown whole; long ones stay in a menu.
+            let letters: usize = choices.iter().map(|choice| choice.len()).sum();
+            if letters <= 24 && ui.available_width() > 260.0 {
+                let picked = super::widgets::segmented(ui, choices, value);
+                if let Some(choice) = picked {
+                    *value = choice.into();
+                }
+                return picked.is_some();
+            }
             let before = value.clone();
             egui::ComboBox::from_id_salt("value")
                 .selected_text(value.as_str())
                 .show_ui(ui, |ui| {
                     for choice in choices {
-                        ui.selectable_value(value, (*choice).into(), *choice);
+                        crate::ui::widgets::selectable_value(ui, value, (*choice).into(), *choice);
                     }
                 });
             *value != before

@@ -1,5 +1,5 @@
 use super::Workbench;
-use super::widgets::{canvas, surface};
+use super::widgets::{canvas, pane};
 use crate::app::command::Command;
 use crate::model::{display_name, previewable::AlternateView};
 use eframe::egui::{self, RichText};
@@ -15,7 +15,7 @@ impl Workbench<'_> {
                     self.view.explorer_focused = false;
                 }
                 if self.editor.group_count() < 2 {
-                    surface(colors.bg).show(ui, |ui| {
+                    pane(ui, colors.bg, |ui| {
                         self.editor_group_body(ui, false);
                     });
                 } else {

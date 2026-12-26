@@ -900,13 +900,13 @@ impl<'a, 'c> Renderer<'a, 'c> {
                 } => {
                     let start = job.text.len();
                     let mut link = style;
-                    link.color = self.colors.accent;
+                    link.color = self.colors.info;
                     let first = job.sections.len();
                     self.append(job, content, link, links);
                     // Accent colour and a pointing hand mark a link, as in VS Code; an
                     // underline would sit at the bottom of the taller line, below the text.
                     for section in &mut job.sections[first..] {
-                        section.format.color = self.colors.accent;
+                        section.format.color = self.colors.info;
                     }
                     links.push(LinkSpan {
                         range: start..job.text.len(),

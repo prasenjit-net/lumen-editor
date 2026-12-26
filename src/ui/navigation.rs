@@ -314,12 +314,16 @@ fn quick_result_row(
     label: egui::text::LayoutJob,
     selected: bool,
 ) -> egui::Response {
-    ui.add_sized(
-        [ui.available_width(), 22.0],
-        egui::Button::new((label, egui::Atom::grow()))
-            .selected(selected)
-            .truncate(),
-    )
+    let size = [ui.available_width(), 26.0];
+    super::widgets::with_row_selection(ui, |ui| {
+        ui.add_sized(
+            size,
+            egui::Button::new((label, egui::Atom::grow()))
+                .selected(selected)
+                .frame_when_inactive(selected)
+                .truncate(),
+        )
+    })
 }
 
 #[cfg(test)]

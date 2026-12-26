@@ -210,7 +210,7 @@ pub(super) fn gutter(
         painter.rect_stroke(
             handle.expand(1.0),
             CornerRadius::same(3),
-            Stroke::new(1.0_f32, colors.accent),
+            Stroke::new(1.0_f32, colors.lamp_line),
             egui::StrokeKind::Outside,
         );
     }
@@ -219,7 +219,7 @@ pub(super) fn gutter(
         let is_active = active_dot == Some(dot);
         let is_preview = hovered_dot == Some(dot);
         let color = if is_active {
-            colors.accent
+            colors.lamp_line
         } else if revealed {
             colors.muted
         } else {
@@ -345,7 +345,7 @@ fn row(
     }
     let marker = egui::pos2(rect.left() + 9.0, rect.center().y);
     if active {
-        ui.painter().circle_filled(marker, 3.0, colors.accent);
+        ui.painter().circle_filled(marker, 3.0, colors.lamp_line);
     } else {
         ui.painter()
             .circle_filled(marker, 2.0, colors.muted.gamma_multiply(0.7));
@@ -547,15 +547,15 @@ mod tests {
     }
 
     #[test]
-    fn one_dot_per_message_and_the_current_one_is_in_the_accent() {
+    fn one_dot_per_message_and_the_current_one_is_lit() {
         let ctx = context();
         let tops = [-600.0, -200.0, 120.0, 700.0];
         let (output, request) = frame(&ctx, &tops, 400.0, vec![]);
         assert!(request.is_none());
         let dots = circles(&output);
         assert_eq!(dots.len(), 4);
-        let accent = theme::Theme::Dark.palette().accent;
-        let active: Vec<_> = dots.iter().filter(|dot| dot.fill == accent).collect();
+        let lamp = theme::Theme::Dark.palette().lamp_line;
+        let active: Vec<_> = dots.iter().filter(|dot| dot.fill == lamp).collect();
         assert_eq!(active.len(), 1, "exactly one current message");
         assert_eq!(
             active[0].center.y, dots[1].center.y,

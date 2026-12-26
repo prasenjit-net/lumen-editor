@@ -70,7 +70,7 @@ impl Workbench<'_> {
             .show_separator_line(panel_divider)
             .frame(super::widgets::canvas(ctx))
             .show(ctx, |ui| {
-                super::widgets::surface(colors.panel).show(ui, |ui| {
+                super::widgets::pane(ui, colors.panel, |ui| {
                     ui.set_min_size(ui.available_size());
                     // Claim the allocated height up-front so the log cannot resize the
                     // persisted panel.
@@ -103,7 +103,7 @@ impl Workbench<'_> {
                     let scroll_to_bottom = std::mem::take(&mut self.view.output.scroll_to_bottom);
                     egui::Frame::default()
                         .fill(colors.bg)
-                        .corner_radius(egui::CornerRadius::same(3))
+                        .corner_radius(crate::ui::theme::CONTROL_RADIUS)
                         .inner_margin(egui::Margin::symmetric(7, 5))
                         .show(ui, |ui| {
                             ScrollArea::both()
@@ -173,13 +173,14 @@ mod tests {
         )
     }
 
-    /// The rounded pane surface (`widgets::surface`) the bottom panel draws on.
+    /// The rounded pane surface (`widgets::pane`) the bottom panel draws on.
     fn pane_surface(output: &egui::FullOutput) -> Option<egui::Rect> {
         fn find(shape: &egui::Shape, panel: egui::Color32) -> Option<egui::Rect> {
             match shape {
                 egui::Shape::Rect(rect)
                     if rect.fill == panel
-                        && rect.corner_radius == egui::CornerRadius::same(5)
+                        && rect.corner_radius
+                            == egui::CornerRadius::same(crate::ui::theme::PANE_RADIUS)
                         && rect.rect.height() > 50.0 =>
                 {
                     Some(rect.rect)
@@ -242,7 +243,7 @@ mod tests {
 
         app.view.output.open = true;
         let shown = texts(&frame(&mut app, vec![]));
-        assert!(shown.contains("OUTPUT") && shown.contains("TERMINAL"));
+        assert!(shown.contains("Output") && shown.contains("Terminal"));
         assert!(shown.contains("2026-10-16 09:00:01.125 "));
         assert!(shown.contains("[ERROR] "));
         assert!(shown.contains("Save failed: disk full"));

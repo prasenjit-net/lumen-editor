@@ -1,7 +1,7 @@
 //! Public cosmic-text layout and Swash rasterization; no editing/history or I/O.
 use cosmic_text::{
-    Attrs, Buffer, CacheKey, Cursor, Family, FontSystem, Metrics, Shaping, SwashCache,
-    SwashContent, Wrap, fontdb,
+    Attrs, Buffer, CacheKey, Cursor, FontSystem, Metrics, Shaping, SwashCache, SwashContent, Wrap,
+    fontdb,
 };
 use egui::{
     Color32, ColorImage, FontDefinitions, Painter, Pos2, Rect, TextureHandle, TextureOptions, Ui,
@@ -36,7 +36,8 @@ impl Shaper {
     pub fn new(definitions: &FontDefinitions) -> Self {
         let mut database = fontdb::Database::new();
         for (name, font) in &definitions.font_data {
-            if name != "lumen-icons" {
+            // Interface fonts must not become fallbacks for code.
+            if name != "lumen-icons" && !name.starts_with("ui-") {
                 database.load_font_data(font.font.to_vec());
             }
         }
@@ -214,11 +215,7 @@ impl ShapedLayout {
         buffer.set_tab_width(4);
         buffer.set_text(
             text,
-            &Attrs::new().family(if self.typography.bundled_font {
-                Family::Name("Hack")
-            } else {
-                Family::Monospace
-            }),
+            &Attrs::new().family(self.typography.font.shaping_family()),
             Shaping::Advanced,
             None,
         );

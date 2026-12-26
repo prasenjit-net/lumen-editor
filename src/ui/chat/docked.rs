@@ -12,7 +12,7 @@ pub(super) fn card<R>(
 ) -> R {
     let shown = Frame::default()
         .fill(colors.panel)
-        .corner_radius(3)
+        .corner_radius(crate::ui::theme::CONTROL_RADIUS)
         .inner_margin(Margin {
             left: 14,
             right: 12,

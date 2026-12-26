@@ -424,6 +424,10 @@ impl LumenApp {
             self.view.sidebar_visible = sidebar;
             self.view.settings.applied_sidebar = Some(sidebar);
         }
+        crate::ui::theme::set_roomy_rows(
+            ctx,
+            self.view.settings.choice("workbench.density") == "roomy",
+        );
         crate::ui::theme::set_reduce_motion(
             ctx,
             self.view.settings.boolean("workbench.reduce_motion"),

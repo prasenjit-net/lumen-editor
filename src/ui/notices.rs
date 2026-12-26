@@ -16,7 +16,7 @@ const TEXT_WIDTH: f32 = 290.0;
 /// Seconds a toast takes to fade in.
 const FADE_IN_SECS: f32 = 0.18;
 /// Space kept below the toasts: the status bar plus a margin.
-const BOTTOM_OFFSET: f32 = 22.0 + 10.0;
+const BOTTOM_OFFSET: f32 = super::chrome::STATUS_HEIGHT + 10.0;
 
 pub(crate) fn glyph(severity: Severity) -> Option<&'static str> {
     match severity {
@@ -45,7 +45,10 @@ fn fade_in(ctx: &egui::Context, age: f64) -> f32 {
     }
 }
 
-fn severity_color(colors: &crate::ui::theme::Palette, severity: Severity) -> egui::Color32 {
+pub(crate) fn severity_color(
+    colors: &crate::ui::theme::Palette,
+    severity: Severity,
+) -> egui::Color32 {
     match severity {
         Severity::Error => colors.error,
         Severity::Warning => colors.warning,

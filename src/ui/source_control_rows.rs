@@ -3,7 +3,7 @@
 //! widening the resizable sidebar, and fixed-edge controls never move.
 use super::{
     theme::{self, change_color},
-    widgets::fit_galley,
+    widgets::{fit_galley, paint_row},
 };
 use crate::{
     icon,
@@ -11,8 +11,6 @@ use crate::{
 };
 use eframe::egui::{self, CornerRadius, FontId, Stroke, Vec2};
 
-const REPO_ROW_HEIGHT: f32 = 24.0;
-pub(super) const CHANGE_ROW_HEIGHT: f32 = 22.0;
 const BUTTON: f32 = 20.0;
 
 /// How a repository relates to the others found under the opened folder.
@@ -90,30 +88,11 @@ pub(super) struct RepoRowResponse {
 pub(super) fn repo_row(ui: &mut egui::Ui, row: &RepoRow) -> RepoRowResponse {
     let colors = theme::palette(ui.visuals());
     let (rect, response) = ui.allocate_exact_size(
-        Vec2::new(ui.available_width(), REPO_ROW_HEIGHT),
+        Vec2::new(ui.available_width(), theme::row_height(ui.ctx())),
         egui::Sense::click(),
     );
     let hovered = ui.rect_contains_pointer(rect);
-    if row.active {
-        ui.painter()
-            .rect_filled(rect, CornerRadius::ZERO, colors.active);
-        ui.painter().rect_filled(
-            egui::Rect::from_min_size(rect.min, Vec2::new(2.0, rect.height())),
-            CornerRadius::ZERO,
-            colors.accent,
-        );
-    } else if hovered {
-        ui.painter()
-            .rect_filled(rect, CornerRadius::ZERO, colors.hover);
-    }
-    if response.has_focus() {
-        ui.painter().rect_stroke(
-            rect.shrink(1.0),
-            CornerRadius::same(2),
-            Stroke::new(1.0_f32, colors.accent),
-            egui::StrokeKind::Inside,
-        );
-    }
+    paint_row(ui, rect, row.active, hovered, response.has_focus());
     response.widget_info(|| {
         egui::WidgetInfo::selected(
             egui::WidgetType::SelectableLabel,
@@ -154,7 +133,7 @@ pub(super) fn repo_row(ui: &mut egui::Ui, row: &RepoRow) -> RepoRowResponse {
             egui::pos2(right - galley.size().x - 10.0, center - 7.5),
             Vec2::new(galley.size().x + 10.0, 15.0),
         );
-        painter.rect_filled(badge, CornerRadius::same(8), colors.input);
+        painter.rect_filled(badge, CornerRadius::same(8), colors.over);
         painter.galley(
             egui::pos2(badge.left() + 5.0, center - galley.size().y / 2.0),
             galley,
@@ -203,7 +182,7 @@ pub(super) fn repo_row(ui: &mut egui::Ui, row: &RepoRow) -> RepoRowResponse {
         x += 14.0;
         let dot = egui::pos2(x + 3.5, center);
         if row.active {
-            painter.circle_filled(dot, 3.5, colors.accent);
+            painter.circle_filled(dot, 3.5, colors.lamp_line);
         } else {
             painter.circle_stroke(dot, 3.0, Stroke::new(1.2_f32, colors.muted));
         }
@@ -316,22 +295,11 @@ pub(super) struct ChangeRow<'a> {
 pub(super) fn change_row(ui: &mut egui::Ui, row: &ChangeRow) -> ChangeRowResponse {
     let colors = theme::palette(ui.visuals());
     let (rect, response) = ui.allocate_exact_size(
-        Vec2::new(ui.available_width(), CHANGE_ROW_HEIGHT),
+        Vec2::new(ui.available_width(), theme::row_height(ui.ctx())),
         egui::Sense::click(),
     );
     let hovered = ui.rect_contains_pointer(rect);
-    if hovered {
-        ui.painter()
-            .rect_filled(rect, CornerRadius::ZERO, colors.hover);
-    }
-    if response.has_focus() {
-        ui.painter().rect_stroke(
-            rect.shrink(1.0),
-            CornerRadius::same(2),
-            Stroke::new(1.0_f32, colors.accent),
-            egui::StrokeKind::Inside,
-        );
-    }
+    paint_row(ui, rect, false, hovered, response.has_focus());
     let path = &row.change.path;
     let name = path.file_name().map_or_else(
         || path.display().to_string(),
@@ -408,7 +376,7 @@ pub(super) fn change_row(ui: &mut egui::Ui, row: &ChangeRow) -> ChangeRowRespons
             rect.right_bottom(),
         );
         ui.painter()
-            .rect_filled(area, CornerRadius::ZERO, colors.hover);
+            .rect_filled(area, crate::ui::theme::ROW_RADIUS, colors.hover);
         let button_rect = |index: f32| {
             egui::Rect::from_min_size(
                 egui::pos2(
@@ -469,24 +437,11 @@ pub(super) struct ListRow<'a> {
 pub(super) fn list_row(ui: &mut egui::Ui, row: &ListRow) -> egui::Response {
     let colors = theme::palette(ui.visuals());
     let (rect, response) = ui.allocate_exact_size(
-        Vec2::new(ui.available_width(), CHANGE_ROW_HEIGHT),
+        Vec2::new(ui.available_width(), theme::row_height(ui.ctx())),
         egui::Sense::click(),
     );
-    if row.selected {
-        ui.painter()
-            .rect_filled(rect, CornerRadius::ZERO, colors.active);
-    } else if ui.rect_contains_pointer(rect) {
-        ui.painter()
-            .rect_filled(rect, CornerRadius::ZERO, colors.hover);
-    }
-    if response.has_focus() {
-        ui.painter().rect_stroke(
-            rect.shrink(1.0),
-            CornerRadius::same(2),
-            Stroke::new(1.0_f32, colors.accent),
-            egui::StrokeKind::Inside,
-        );
-    }
+    let hovered = ui.rect_contains_pointer(rect);
+    paint_row(ui, rect, row.selected, hovered, response.has_focus());
     response.widget_info(|| {
         egui::WidgetInfo::labeled(egui::WidgetType::Button, true, row.text.to_owned())
     });

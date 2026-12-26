@@ -167,7 +167,12 @@ impl Workbench<'_> {
                             .width(260.0)
                             .show_ui(ui, |ui| {
                                 for option in &prompt.options {
-                                    ui.selectable_value(&mut prompt.value, option.clone(), option);
+                                    crate::ui::widgets::selectable_value(
+                                        ui,
+                                        &mut prompt.value,
+                                        option.clone(),
+                                        option,
+                                    );
                                 }
                             });
                     }
