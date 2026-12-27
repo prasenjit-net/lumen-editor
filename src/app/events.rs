@@ -358,11 +358,11 @@ mod tests {
                     left |= ctx.input(|input| input.key_pressed(key));
                 });
                 assert!(!left, "{key:?} was used once, by one of the two");
+                // With no shell running, input for one is reported. Ctrl+. has no
+                // terminal code, so it is dropped rather than sent.
                 let reached = app.view.terminal.error.take().is_some();
-                assert_eq!(
-                    reached, terminal_focused,
-                    "{key:?} without a shell reports it"
-                );
+                let sent = terminal_focused && key != egui::Key::Period;
+                assert_eq!(reached, sent, "{key:?}");
             }
             assert_eq!(app.view.reading.focus.is_none(), terminal_focused);
             assert_eq!(app.view.navigation.mode.is_none(), terminal_focused);
