@@ -267,7 +267,9 @@ The visible panel refreshes to detect external Git changes. Reopen a comparison 
 
 Toggle the terminal with **Ctrl+`** on every platform or use the Terminal menu/activity button. It starts in the workspace directory, or the home directory when no folder is open. The native PTY uses `SHELL` on Unix (falling back to `/bin/sh`) and PowerShell on Windows (`pwsh.exe`, then `powershell.exe`). If PowerShell does not work, set **Terminal → Windows Shell** to `cmd` to use `COMSPEC`/`cmd.exe` instead; the choice applies to terminals opened afterwards. Tasks keep their own shell lookup.
 
-The terminal uses an Alacritty-based emulation core. Settings control its font family, font size, line height, cursor style/blink, ANSI palette, auto-scroll, and panel divider. Input while the terminal owns focus goes to the shell rather than document editing.
+The terminal uses an Alacritty-based emulation core. Settings control its font family, font size, line height, cursor style/blink, ANSI palette, auto-scroll, and panel divider.
+
+While the terminal has the keyboard, the shell gets every key first, including Tab, the arrow keys, Escape and Ctrl combinations. Lumen keeps only **Ctrl+`**, which closes the terminal and returns to the text, and on macOS the Command shortcuts. A click elsewhere also leaves it. On Windows and Linux, Ctrl+C interrupts the program, Ctrl+Shift+C copies and Ctrl+V pastes; Ctrl+Insert on Windows cannot be told apart from Ctrl+C and interrupts too. Task tabs that accept typing work the same way. Function keys, Alt combinations and the application cursor-key mode of some full-screen programs are not sent yet.
 
 Output (`Cmd/Ctrl+Shift+U`) is a separate workbench log for startup, file, language-server, agent, and other application feedback. It supports copying and clearing logs.
 

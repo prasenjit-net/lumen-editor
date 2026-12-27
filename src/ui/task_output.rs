@@ -4,7 +4,7 @@
 use super::{
     Workbench,
     bottom_tabs::{ActiveBottom, as_panel_tabs},
-    terminal::{TerminalStyle, cell_advance, terminal_input_bytes, terminal_line},
+    terminal::{TerminalStyle, cell_advance, terminal_line},
     theme,
     widgets::{HeaderAction, MenuItem, tabbed_panel_header_with_menu},
 };
@@ -12,6 +12,7 @@ use crate::{
     app::{
         command::Command,
         task_runs::{Readiness, RunOutcome, RunState, TaskRun},
+        terminal_keys::{canvas_id, hold_focus},
     },
     icon,
     model::task_output::{LogLine, Stream},
@@ -236,7 +237,6 @@ fn pty_view(
     focus_request: bool,
 ) {
     let colors = style.colors;
-    let canvas_id = egui::Id::new("terminal_canvas");
     let cell_width = cell_advance(ui, &style.font);
     let rows = ((ui.available_height() - 10.0) / style.line_height)
         .floor()
@@ -247,7 +247,7 @@ fn pty_view(
     if run.is_active() && run.pty_size != (rows, columns) {
         commands.push(Command::ResizeTaskTerminal(run.id, rows, columns));
     }
-    let focused = ctx.memory(|memory| memory.has_focus(canvas_id));
+    let focused = ctx.memory(|memory| memory.has_focus(canvas_id()));
     let cursor_visible = run.accepts_input() && focused;
     // The canvas takes focus and input even before the first output arrives: a
     // quiet program waiting for a line must still be typeable.
@@ -290,16 +290,12 @@ fn pty_view(
                 });
         }
     }
-    let canvas = ui.interact(canvas_rect, canvas_id, egui::Sense::click());
+    let canvas = ui.interact(canvas_rect, canvas_id(), egui::Sense::click());
     if canvas.clicked() || focus_request {
         canvas.request_focus();
     }
-    if canvas.has_focus() && run.accepts_input() {
-        for event in ctx.input(|input| input.events.clone()) {
-            if let Some(bytes) = terminal_input_bytes(event) {
-                commands.push(Command::SendTaskInput(run.id, bytes));
-            }
-        }
+    if run.accepts_input() {
+        hold_focus(ctx);
     }
 }
 
@@ -366,7 +362,7 @@ fn log_view(
 #[cfg(test)]
 mod tests {
     use crate::{
-        app::{LumenApp, command::Command},
+        app::{LumenApp, command::Command, terminal_keys::canvas_id},
         model::task_output::Stream,
         services::task_process::{ExitReport, TaskEvent, fake::FakeTaskLauncher},
     };
@@ -451,6 +447,7 @@ mod tests {
                         ..Default::default()
                     },
                     |ctx| {
+                        self.app.handle_events(ctx);
                         self.app
                             .render_component(ctx, |workbench| workbench.terminal_panel(ctx));
                         self.app
@@ -699,6 +696,164 @@ mod tests {
         assert_eq!(f.fake.process(0).lock().unwrap().written, b"ls\r");
     }
 
+    fn key(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }
+    }
+
+    /// One frame of the parts of the workbench that also listen for keys.
+    fn workbench_frame(f: &mut Fixture, modifiers: egui::Modifiers, events: Vec<egui::Event>) {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1000.0, 700.0),
+            )),
+            modifiers,
+            events,
+            ..Default::default()
+        };
+        let app = &mut f.app;
+        let _ = f.ctx.run(input, |ctx| {
+            app.handle_events(ctx);
+            app.render_component(ctx, |workbench| workbench.sidebar(ctx));
+            app.render_component(ctx, |workbench| workbench.task_output_panel(ctx));
+            app.render_component(ctx, |workbench| workbench.terminal_panel(ctx));
+            app.render_component(ctx, |workbench| workbench.editor(ctx));
+            app.render_component(ctx, |workbench| workbench.command_bar(ctx));
+        });
+    }
+
+    fn has_keyboard(f: &Fixture) -> bool {
+        f.ctx.memory(|memory| memory.has_focus(canvas_id()))
+    }
+
+    /// A focused terminal beside an open Find bar and a selected Explorer file.
+    fn busy_workbench(shell: bool) -> Fixture {
+        let mut f = fixture(0);
+        crate::platform::fonts::configure(&f.ctx);
+        let file = f._root.path().join("kept.txt");
+        std::fs::write(&file, "text").unwrap();
+        f.app.open_file(file.clone());
+        workbench_frame(&mut f, egui::Modifiers::NONE, Vec::new());
+        f.app.execute(Command::Find, &f.ctx);
+        workbench_frame(&mut f, egui::Modifiers::NONE, Vec::new());
+        if shell {
+            f.app.view.terminal.open = true;
+        } else {
+            run_terminal_task(&mut f);
+        }
+        workbench_frame(&mut f, egui::Modifiers::NONE, Vec::new());
+        f.app.view.explorer_selection = Some(crate::app::view_state::ExplorerSelection::File(file));
+        f.app.view.explorer_focused = true;
+        f.ctx.memory_mut(|memory| memory.request_focus(canvas_id()));
+        for _ in 0..2 {
+            workbench_frame(&mut f, egui::Modifiers::NONE, Vec::new());
+        }
+        assert!(has_keyboard(&f));
+        f
+    }
+
+    fn find_is_open(f: &Fixture) -> bool {
+        f.app.view.find.values().any(|find| find.open)
+    }
+
+    #[test]
+    fn a_focused_terminal_gets_every_key_and_keeps_the_keyboard() {
+        use egui::{Key, Modifiers};
+        let keys = [
+            (Key::Escape, Modifiers::NONE, &b"\x1b"[..]),
+            (Key::Tab, Modifiers::NONE, b"\t"),
+            (Key::Tab, Modifiers::SHIFT, b"\x1b[Z"),
+            (Key::ArrowUp, Modifiers::NONE, b"\x1b[A"),
+            (Key::ArrowDown, Modifiers::NONE, b"\x1b[B"),
+            (Key::ArrowRight, Modifiers::NONE, b"\x1b[C"),
+            (Key::ArrowLeft, Modifiers::NONE, b"\x1b[D"),
+            (Key::Delete, Modifiers::NONE, b"\x1b[3~"),
+            (Key::Enter, Modifiers::NONE, b"\r"),
+            (Key::R, Modifiers::CTRL, b"\x12"),
+        ];
+        for shell in [false, true] {
+            let mut f = busy_workbench(shell);
+            let mut expected = Vec::new();
+            for (pressed, modifiers, bytes) in keys {
+                f.app.view.terminal.error = None;
+                workbench_frame(&mut f, modifiers, vec![key(pressed, modifiers)]);
+                // Focus moves at the end of a frame or the start of the next.
+                workbench_frame(&mut f, Modifiers::NONE, Vec::new());
+                assert!(has_keyboard(&f), "{pressed:?} moved the keyboard away");
+                assert!(find_is_open(&f), "{pressed:?} also reached Find");
+                assert!(f.app.view.delete_prompt.is_none() && f.app.view.explorer_edit.is_none());
+                expected.extend_from_slice(bytes);
+                if shell {
+                    // No shell runs in tests; input to it says so.
+                    assert!(f.app.view.terminal.error.is_some(), "{pressed:?} was lost");
+                }
+            }
+            if !shell {
+                assert_eq!(f.fake.process(0).lock().unwrap().written, expected);
+            }
+        }
+    }
+
+    #[test]
+    fn control_c_interrupts_unless_shift_asks_for_the_clipboard() {
+        use egui::{Event, Modifiers};
+        let mut f = busy_workbench(false);
+        let written = |f: &Fixture| f.fake.process(0).lock().unwrap().written.clone();
+        workbench_frame(
+            &mut f,
+            Modifiers::CTRL | Modifiers::SHIFT,
+            vec![Event::Copy],
+        );
+        // The context menu's Copy arrives without a key held.
+        workbench_frame(&mut f, Modifiers::NONE, vec![Event::Copy]);
+        assert!(written(&f).is_empty());
+        workbench_frame(&mut f, Modifiers::CTRL, vec![Event::Copy]);
+        workbench_frame(&mut f, Modifiers::CTRL, vec![Event::Cut]);
+        workbench_frame(&mut f, Modifiers::CTRL, vec![Event::Paste("ls".into())]);
+        assert_eq!(written(&f), b"\x03\x18ls");
+    }
+
+    #[test]
+    fn command_shortcuts_and_the_command_bar_are_not_sent_to_the_terminal() {
+        use egui::{Event, Key, Modifiers};
+        let mut f = busy_workbench(false);
+        let command = Modifiers {
+            mac_cmd: true,
+            command: true,
+            ..Default::default()
+        };
+        workbench_frame(&mut f, command, vec![key(Key::ArrowLeft, command)]);
+        assert!(f.fake.process(0).lock().unwrap().written.is_empty());
+        f.app.execute(Command::Palette, &f.ctx);
+        let typed = vec![
+            Event::Text("open".into()),
+            key(Key::Escape, Modifiers::NONE),
+        ];
+        workbench_frame(&mut f, Modifiers::NONE, typed);
+        assert!(f.fake.process(0).lock().unwrap().written.is_empty());
+        assert!(
+            f.app.view.navigation.mode.is_none(),
+            "Escape closed the bar"
+        );
+    }
+
+    #[test]
+    fn closing_the_terminal_from_the_keyboard_returns_to_the_text() {
+        let mut f = busy_workbench(true);
+        let ctrl = egui::Modifiers::CTRL;
+        workbench_frame(&mut f, ctrl, vec![key(egui::Key::Backtick, ctrl)]);
+        workbench_frame(&mut f, egui::Modifiers::NONE, Vec::new());
+        assert!(!f.app.view.terminal.open);
+        let text = crate::app::editor_action::text_widget_id(f.app.editor.active().unwrap().id);
+        assert!(f.ctx.memory(|memory| memory.has_focus(text)));
+    }
+
     #[test]
     fn a_pipe_run_never_takes_the_keyboard() {
         let mut f = fixture(1);
@@ -707,8 +862,7 @@ mod tests {
         f.frame_with(900.0, vec![egui::Event::Text("zzz".into())]);
         assert!(f.fake.process(0).lock().unwrap().written.is_empty());
         assert!(
-            !f.ctx
-                .memory(|m| m.has_focus(egui::Id::new("terminal_canvas"))),
+            !f.ctx.memory(|m| m.has_focus(canvas_id())),
             "a log view does not claim the terminal canvas"
         );
     }

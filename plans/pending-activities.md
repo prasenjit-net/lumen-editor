@@ -41,6 +41,12 @@ The four phases of the [identity plan](lumen-identity-plan.md) are built. Left o
   edit is confirmed by a recorded session; the card has only been used with scripts.
 - [ ] Show Claude Code's `TodoWrite` as the plan card instead of a plain tool step.
 
+### P2 — Terminal keys
+
+- [ ] Send function keys, Alt/Option combinations and modified arrow keys.
+- [ ] Follow the application cursor-key and bracketed-paste modes programs ask for.
+- [ ] Try the focus rules with a real shell, vim and a pager on Windows and Linux.
+
 ### P2 — Broader editing and Unicode coverage
 
 - [ ] Extend shaped-workbench regressions beyond the current legacy comparator.

@@ -2,7 +2,13 @@ use super::{
     Workbench, theme,
     widgets::{HeaderAction, tabbed_panel_header},
 };
-use crate::{app::command::Command, icon};
+use crate::{
+    app::{
+        command::Command,
+        terminal_keys::{canvas_id, hold_focus},
+    },
+    icon,
+};
 use eframe::egui::{
     self, Color32, FontId, RichText, ScrollArea, TextFormat, TopBottomPanel, text::LayoutJob,
 };
@@ -69,8 +75,7 @@ impl Workbench<'_> {
         let cursor_blink = self.view.settings.boolean("terminal.cursor_blink");
         let auto_scroll = self.view.settings.boolean("terminal.auto_scroll");
         let panel_divider = self.view.settings.boolean("terminal.panel_divider");
-        let canvas_focused =
-            ctx.memory(|memory| memory.has_focus(egui::Id::new("terminal_canvas")));
+        let canvas_focused = ctx.memory(|memory| memory.has_focus(canvas_id()));
         let cursor_visible =
             !cursor_blink || !canvas_focused || ctx.input(|input| input.time % 1.0 < 0.5);
         TopBottomPanel::bottom("terminal")
@@ -179,14 +184,12 @@ impl Workbench<'_> {
                                             }
                                         });
                                 });
-                            let canvas = ui.interact(
-                                frame.response.rect,
-                                egui::Id::new("terminal_canvas"),
-                                egui::Sense::click(),
-                            );
+                            let canvas =
+                                ui.interact(frame.response.rect, canvas_id(), egui::Sense::click());
                             if canvas.clicked() || canvas.secondary_clicked() {
                                 canvas.request_focus();
                             }
+                            hold_focus(ctx);
                             canvas.context_menu(|ui| {
                                 // Copy and Paste ask the platform for its own clipboard
                                 // events, so they follow the same paths as the keyboard
@@ -211,13 +214,6 @@ impl Workbench<'_> {
                                     ui.close();
                                 }
                             });
-                            if canvas.has_focus() {
-                                for event in ctx.input(|input| input.events.clone()) {
-                                    if let Some(bytes) = terminal_input_bytes(event) {
-                                        self.command(Command::SendTerminalInput(bytes));
-                                    }
-                                }
-                            }
                         },
                     );
                     self.view.terminal.scroll_to_bottom = false;
@@ -272,75 +268,6 @@ pub(super) fn terminal_line(
     job
 }
 
-pub(super) fn terminal_input_bytes(event: egui::Event) -> Option<Vec<u8>> {
-    match event {
-        egui::Event::Text(text) => (!text.is_empty()).then(|| text.into_bytes()),
-        egui::Event::Paste(text) => Some(text.into_bytes()),
-        egui::Event::Key {
-            key,
-            pressed: true,
-            modifiers,
-            ..
-        } => {
-            if modifiers.ctrl && !modifiers.mac_cmd {
-                ctrl_byte(key).map(|byte| vec![byte])
-            } else {
-                match key {
-                    egui::Key::Enter => Some(vec![b'\r']),
-                    egui::Key::Backspace => Some(vec![0x7f]),
-                    egui::Key::Tab => Some(vec![b'\t']),
-                    egui::Key::Escape => Some(vec![0x1b]),
-                    egui::Key::ArrowUp => Some(b"\x1b[A".to_vec()),
-                    egui::Key::ArrowDown => Some(b"\x1b[B".to_vec()),
-                    egui::Key::ArrowRight => Some(b"\x1b[C".to_vec()),
-                    egui::Key::ArrowLeft => Some(b"\x1b[D".to_vec()),
-                    egui::Key::Home => Some(b"\x1b[H".to_vec()),
-                    egui::Key::End => Some(b"\x1b[F".to_vec()),
-                    egui::Key::Delete => Some(b"\x1b[3~".to_vec()),
-                    egui::Key::PageUp => Some(b"\x1b[5~".to_vec()),
-                    egui::Key::PageDown => Some(b"\x1b[6~".to_vec()),
-                    _ => None,
-                }
-            }
-        }
-        _ => None,
-    }
-}
-
-fn ctrl_byte(key: egui::Key) -> Option<u8> {
-    use egui::Key;
-    let byte = match key {
-        Key::A => 1,
-        Key::B => 2,
-        Key::C => 3,
-        Key::D => 4,
-        Key::E => 5,
-        Key::F => 6,
-        Key::G => 7,
-        Key::H => 8,
-        Key::I => 9,
-        Key::J => 10,
-        Key::K => 11,
-        Key::L => 12,
-        Key::M => 13,
-        Key::N => 14,
-        Key::O => 15,
-        Key::P => 16,
-        Key::Q => 17,
-        Key::R => 18,
-        Key::S => 19,
-        Key::T => 20,
-        Key::U => 21,
-        Key::V => 22,
-        Key::W => 23,
-        Key::X => 24,
-        Key::Y => 25,
-        Key::Z => 26,
-        _ => return None,
-    };
-    Some(byte)
-}
-
 fn color(
     color: lumen_terminal_core::TerminalColor,
     fallback: Color32,
@@ -371,36 +298,6 @@ fn color(
         TerminalColor::Named(index) => {
             theme::terminal_indexed_color(index as u8, color_scheme, colors)
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::terminal_input_bytes;
-    use eframe::egui;
-
-    #[test]
-    fn terminal_keys_map_to_the_bytes_expected_by_a_pty() {
-        let enter = terminal_input_bytes(egui::Event::Key {
-            key: egui::Key::Enter,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: egui::Modifiers::NONE,
-        });
-        let up = terminal_input_bytes(egui::Event::Key {
-            key: egui::Key::ArrowUp,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: egui::Modifiers::NONE,
-        });
-        assert_eq!(enter, Some(vec![b'\r']));
-        assert_eq!(up, Some(b"\x1b[A".to_vec()));
-        assert_eq!(
-            terminal_input_bytes(egui::Event::Text("echo ok".into())),
-            Some(b"echo ok".to_vec())
-        );
     }
 }
 
