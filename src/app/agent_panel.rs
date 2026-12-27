@@ -168,6 +168,8 @@ pub(crate) struct AgentPanel {
     focus_composer: bool,
     /// The History list should focus its first row on the next frame.
     focus_history: bool,
+    /// The panel should take the keyboard, whatever it shows.
+    focus_requested: bool,
     rename: Option<RenameDraft>,
     /// Unsent composer text per session.
     drafts: HashMap<SessionId, String>,
@@ -200,6 +202,7 @@ impl Default for AgentPanel {
             provider_dirty: false,
             focus_composer: false,
             focus_history: false,
+            focus_requested: false,
             rename: None,
             drafts: HashMap::new(),
             attachments: HashMap::new(),
@@ -330,6 +333,15 @@ impl AgentPanel {
         self.focus_composer = true;
         self.rename = None;
         self.history_query.clear();
+    }
+
+    /// Put the keyboard in the panel. What takes it depends on what is shown.
+    pub(crate) fn request_focus(&mut self) {
+        self.focus_requested = true;
+    }
+
+    pub(crate) fn take_focus_request(&mut self) -> bool {
+        std::mem::take(&mut self.focus_requested)
     }
 
     pub(crate) fn request_composer_focus(&mut self) {

@@ -31,6 +31,7 @@ pub(crate) mod native_agents;
 pub(crate) mod navigation;
 pub(crate) mod notices;
 pub(crate) mod output;
+pub(crate) mod panel_focus;
 pub(crate) mod preview;
 pub(crate) mod reading;
 pub(crate) mod repo_extras;

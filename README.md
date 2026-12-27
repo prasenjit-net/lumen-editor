@@ -269,7 +269,14 @@ Toggle the terminal with **Ctrl+`** on every platform or use the Terminal menu/a
 
 The terminal uses an Alacritty-based emulation core. Settings control its font family, font size, line height, cursor style/blink, ANSI palette, auto-scroll, and panel divider.
 
-While the terminal has the keyboard, the shell gets every key first, including Tab, the arrow keys, Escape and Ctrl combinations. Lumen keeps only **Ctrl+`**, which closes the terminal and returns to the text, and on macOS the Command shortcuts. A click elsewhere also leaves it. On Windows and Linux, Ctrl+C interrupts the program, Ctrl+Shift+C copies and Ctrl+V pastes; Ctrl+Insert on Windows cannot be told apart from Ctrl+C and interrupts too. Task tabs that accept typing work the same way. Function keys, Alt combinations and the application cursor-key mode of some full-screen programs are not sent yet.
+While the terminal has the keyboard, the program in it gets every key, including Escape, Tab, the arrow keys, function keys and Ctrl and Alt combinations. These few stay with Lumen:
+
+- **Alt+1**, **Alt+2**, **Alt+3** and **Alt+4** move to the sidebar, the editor, the terminal and the agents. They work from anywhere, and open the panel if it is closed.
+- **Ctrl+`** closes the terminal and returns to the text.
+- On macOS, the Command shortcuts.
+- Open dialogs, menus and the command bar take keys first.
+
+On macOS, Option with a letter types that layout's character, and Option+Left/Right moves by a word. Where Option with a number types `#`, `@` or another plain character, it still does, and that panel shortcut is not available. On Windows and Linux, Ctrl+C interrupts the program, Ctrl+Shift+C copies and Ctrl+V pastes; Ctrl+Insert on Windows cannot be told apart from Ctrl+C and interrupts too. Task tabs that accept typing work the same way.
 
 Output (`Cmd/Ctrl+Shift+U`) is a separate workbench log for startup, file, language-server, agent, and other application feedback. It supports copying and clearing logs.
 
@@ -450,6 +457,7 @@ cargo run -p lumen-editor-surface --example profile --features shaped --release 
 | Reopen closed tab | Cmd/Ctrl+Shift+T |
 | Split editor | Cmd/Ctrl+\ |
 | Settings | Cmd/Ctrl+, |
+| Go to sidebar / editor / terminal / agents | Alt+1 / Alt+2 / Alt+3 / Alt+4 (Option on macOS) |
 | Terminal | Ctrl+` on every platform |
 | Output | Cmd/Ctrl+Shift+U |
 | Coding Agents | Cmd/Ctrl+Shift+A |

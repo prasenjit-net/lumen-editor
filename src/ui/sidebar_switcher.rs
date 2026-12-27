@@ -81,6 +81,9 @@ impl Workbench<'_> {
                     egui::Sense::click(),
                 )
             });
+            if selected && std::mem::take(&mut self.view.focus_sidebar_tab) {
+                response.request_focus();
+            }
             response.widget_info(|| {
                 egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, selected, &name)
             });

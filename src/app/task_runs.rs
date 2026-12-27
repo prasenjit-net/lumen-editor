@@ -247,6 +247,14 @@ impl TaskRun {
         self.terminal.is_some()
     }
 
+    /// What the running program asked of the keyboard.
+    pub(super) fn input_mode(&self) -> lumen_terminal_core::InputMode {
+        self.terminal
+            .as_ref()
+            .map(lumen_terminal_core::Terminal::input_mode)
+            .unwrap_or_default()
+    }
+
     /// Whether keyboard input can reach this run right now.
     pub(crate) fn accepts_input(&self) -> bool {
         self.is_pty() && matches!(self.state, RunState::Running)

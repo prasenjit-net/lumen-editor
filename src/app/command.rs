@@ -304,6 +304,8 @@ pub(crate) enum Command {
     Quit,
     Palette,
     ToggleSidebar,
+    /// Move the keyboard to a part of the workbench, showing it if needed.
+    FocusPanel(super::panel_focus::Panel),
     ActivateActivity(Activity),
     ShowWorkspaceSearch,
     #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]

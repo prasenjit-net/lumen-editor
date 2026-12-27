@@ -43,9 +43,10 @@ The four phases of the [identity plan](lumen-identity-plan.md) are built. Left o
 
 ### P2 — Terminal keys
 
-- [ ] Send function keys, Alt/Option combinations and modified arrow keys.
-- [ ] Follow the application cursor-key and bracketed-paste modes programs ask for.
-- [ ] Try the focus rules with a real shell, vim and a pager on Windows and Linux.
+- [ ] Try the key routing and Alt+1 to Alt+4 with a real shell, vim and a pager on
+  Windows and Linux, where nothing has been run by hand.
+- [ ] Input methods and accents typed with a dead key in the terminal.
+- [ ] Application keypad mode and the extended keyboard protocol some programs offer.
 
 ### P2 — Broader editing and Unicode coverage
 

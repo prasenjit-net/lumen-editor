@@ -721,6 +721,7 @@ mod tests {
         let _ = f.ctx.run(input, |ctx| {
             app.handle_events(ctx);
             app.render_component(ctx, |workbench| workbench.sidebar(ctx));
+            app.render_component(ctx, |workbench| workbench.agent_panel(ctx));
             app.render_component(ctx, |workbench| workbench.task_output_panel(ctx));
             app.render_component(ctx, |workbench| workbench.terminal_panel(ctx));
             app.render_component(ctx, |workbench| workbench.editor(ctx));
@@ -776,6 +777,15 @@ mod tests {
             (Key::Delete, Modifiers::NONE, b"\x1b[3~"),
             (Key::Enter, Modifiers::NONE, b"\r"),
             (Key::R, Modifiers::CTRL, b"\x12"),
+            // Lumen uses these elsewhere: completion, rename, definition, tabs.
+            (Key::Space, Modifiers::CTRL, b"\0"),
+            (Key::F2, Modifiers::NONE, b"\x1bOQ"),
+            (Key::F12, Modifiers::NONE, b"\x1b[24~"),
+            (Key::Insert, Modifiers::NONE, b"\x1b[2~"),
+            (Key::ArrowUp, Modifiers::SHIFT, b"\x1b[1;2A"),
+            (Key::ArrowRight, Modifiers::CTRL, b"\x1b[1;5C"),
+            (Key::Home, Modifiers::SHIFT, b"\x1b[1;2H"),
+            (Key::Backspace, Modifiers::ALT, b"\x1b\x7f"),
         ];
         for shell in [false, true] {
             let mut f = busy_workbench(shell);
@@ -841,6 +851,139 @@ mod tests {
             f.app.view.navigation.mode.is_none(),
             "Escape closed the bar"
         );
+    }
+
+    #[test]
+    fn option_types_on_a_mac_and_alt_is_an_escape_elsewhere() {
+        use egui::{Event, Key, Modifiers};
+        let mut f = busy_workbench(false);
+        let typed = vec![key(Key::B, Modifiers::ALT), Event::Text("@".into())];
+        workbench_frame(&mut f, Modifiers::ALT, typed);
+        let expected: &[u8] = if cfg!(target_os = "macos") {
+            b"@"
+        } else {
+            b"\x1b@"
+        };
+        assert_eq!(f.fake.process(0).lock().unwrap().written, expected);
+    }
+
+    #[test]
+    fn a_task_can_ask_for_other_arrow_codes_and_marked_pastes() {
+        use egui::{Event, Key, Modifiers};
+        let mut f = busy_workbench(false);
+        let modes = b"\x1b[?1h\x1b[?2004h".to_vec();
+        f.fake
+            .process(0)
+            .lock()
+            .unwrap()
+            .queued
+            .push(TaskEvent::Output(Stream::Stdout, modes));
+        f.app.poll_task_runs(&f.ctx);
+        let events = vec![key(Key::ArrowUp, Modifiers::NONE), Event::Paste("a".into())];
+        workbench_frame(&mut f, Modifiers::NONE, events);
+        assert_eq!(
+            f.fake.process(0).lock().unwrap().written,
+            b"\x1bOA\x1b[200~a\x1b[201~"
+        );
+    }
+
+    /// Alt and a number, with the character a US Mac layout would type.
+    fn go_to(f: &mut Fixture, number: egui::Key) {
+        let alt = egui::Modifiers::ALT;
+        let events = vec![key(number, alt), egui::Event::Text("¡".into())];
+        workbench_frame(f, alt, events);
+        for _ in 0..2 {
+            workbench_frame(f, egui::Modifiers::NONE, Vec::new());
+        }
+    }
+
+    #[test]
+    fn alt_and_a_number_moves_the_keyboard_from_a_terminal_and_back() {
+        use crate::app::view_state::Activity;
+        use egui::Key;
+        let mut f = busy_workbench(true);
+        let text = crate::app::editor_action::text_widget_id(f.app.editor.active().unwrap().id);
+        let in_text = |f: &Fixture| f.ctx.memory(|memory| memory.has_focus(text));
+
+        go_to(&mut f, Key::Num2);
+        assert!(in_text(&f) && f.app.view.terminal.open);
+        assert_eq!(f.app.editor.active().unwrap().text, "text");
+        go_to(&mut f, Key::Num3);
+        assert!(has_keyboard(&f));
+
+        f.app.view.sidebar_visible = false;
+        go_to(&mut f, Key::Num1);
+        assert!(f.app.view.sidebar_visible && f.app.view.explorer_focused);
+        assert!(
+            !f.ctx.wants_keyboard_input(),
+            "the tree gets the arrow keys"
+        );
+        go_to(&mut f, Key::Num2);
+        assert!(in_text(&f) && !f.app.view.explorer_focused);
+
+        for activity in [Activity::Search, Activity::RunDebug] {
+            f.app.view.activity = activity;
+            go_to(&mut f, Key::Num3);
+            assert!(has_keyboard(&f));
+            go_to(&mut f, Key::Num1);
+            let focused = f.ctx.memory(|memory| memory.focused());
+            assert!(focused.is_some() && !has_keyboard(&f) && !in_text(&f));
+        }
+
+        // A closed terminal opens.
+        f.app.close_terminal();
+        go_to(&mut f, Key::Num3);
+        assert!(f.app.view.terminal.open && has_keyboard(&f));
+        f.app.close_terminal();
+        f.app.view.terminal.open = true;
+    }
+
+    #[test]
+    fn alt_4_focuses_whatever_the_agent_panel_shows_and_leaves_nothing_pending() {
+        use egui::Key;
+        use lumen_agent_core::{ProviderId, testing::FakeBackend};
+        let mut f = busy_workbench(true);
+        let provider = ProviderId::Codex;
+        f.app.view.native_agents = Some(crate::app::agent_hub::AgentHub::new(
+            vec![(provider, Box::new(FakeBackend::new(provider)))],
+            crate::model::agent_registry::Registry::new(),
+        ));
+        f.app.view.agent_panel.restore_provider(provider);
+        let visit = |f: &mut Fixture, what: &str| {
+            go_to(f, Key::Num4);
+            assert!(f.app.view.agents.open);
+            let focused = f.ctx.memory(|memory| memory.focused());
+            assert!(focused.is_some() && !has_keyboard(f), "{what}");
+            assert!(!f.app.view.agent_panel.take_composer_focus(), "{what}");
+            go_to(f, Key::Num3);
+            assert!(has_keyboard(f), "{what}");
+            focused
+        };
+        let start = visit(&mut f, "no chat yet");
+        f.app.view.agent_panel.toggle_history(provider);
+        visit(&mut f, "an empty history");
+        f.app.view.agent_panel.back_to_chat(provider);
+        f.app.execute(Command::NativeNewSession(provider), &f.ctx);
+        let composer = visit(&mut f, "a chat");
+        assert_ne!(start, composer);
+    }
+
+    #[test]
+    fn panel_shortcuts_wait_for_the_command_bar_and_explain_disabled_agents() {
+        let mut f = busy_workbench(true);
+        f.app.execute(Command::Palette, &f.ctx);
+        go_to(&mut f, egui::Key::Num2);
+        assert!(f.app.view.navigation.mode.is_some());
+        assert!(!f.app.view.focus_editor);
+
+        let mut f = busy_workbench(true);
+        f.app.view.settings.user.persisted.insert(
+            "agent.enabled".into(),
+            lumen_settings_core::Value::Bool(false),
+        );
+        go_to(&mut f, egui::Key::Num4);
+        assert!(has_keyboard(&f), "nothing opened, so nothing moved");
+        assert!(f.app.view.status.contains("turned off"));
     }
 
     #[test]

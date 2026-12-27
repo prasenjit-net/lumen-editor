@@ -494,6 +494,7 @@ impl LumenApp {
             Command::ToggleSpotlight => self.toggle_spotlight(),
             Command::ToggleFocusMode => self.toggle_focus_mode(ctx),
             Command::ShowFileChanges(path) => self.show_file_changes(&path, ctx),
+            Command::FocusPanel(panel) => self.focus_panel(panel, ctx),
             Command::ToggleSidebar => self.view.sidebar_visible = !self.view.sidebar_visible,
             Command::Welcome => {
                 self.view.status = format!(

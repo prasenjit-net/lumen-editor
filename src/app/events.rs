@@ -3,7 +3,8 @@ use super::command::Command;
 use eframe::egui;
 impl LumenApp {
     pub(crate) fn handle_events(&mut self, ctx: &egui::Context) {
-        // A focused terminal sees every key first. What it leaves is Ctrl+` and,
+        self.handle_panel_shortcuts(ctx);
+        // A focused terminal sees every other key first. What it leaves is Ctrl+` and,
         // on macOS, the Command shortcuts, which no shell uses.
         let terminal = self.focused_terminal(ctx);
         if let Some(target) = terminal {

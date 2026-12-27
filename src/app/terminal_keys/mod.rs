@@ -5,6 +5,9 @@ use super::LumenApp;
 use super::command::Command;
 use super::task_runs::RunId;
 use eframe::egui::{self, Event, Key, Modifiers};
+use lumen_terminal_core::InputMode;
+
+mod encode;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TerminalTarget {
@@ -41,60 +44,52 @@ enum Route {
     Leave,
 }
 
-fn route(event: &Event, held: Modifiers, popup_open: bool) -> Route {
-    let ctrl = held.ctrl && !held.mac_cmd;
-    match event {
-        Event::Text(text) if text.is_empty() => Route::Leave,
-        Event::Text(text) | Event::Paste(text) => Route::Send(text.clone().into_bytes()),
-        // Windows and Linux report Ctrl+C and Ctrl+X only as clipboard events. With
-        // Shift, or from the menu, they still mean the clipboard.
-        Event::Copy if ctrl && !held.shift => Route::Send(vec![0x03]),
-        Event::Cut if ctrl && !held.shift => Route::Send(vec![0x18]),
-        Event::Key {
-            key,
-            pressed: true,
-            modifiers,
-            ..
-        } => {
-            let toggles_terminal = *key == Key::Backtick && modifiers.ctrl;
-            // Shells do not use Command, so those shortcuts stay with Lumen.
-            if modifiers.mac_cmd || toggles_terminal || (popup_open && *key == Key::Escape) {
-                Route::Leave
-            } else {
-                key_bytes(*key, *modifiers).map_or(Route::Drop, Route::Send)
-            }
-        }
-        _ => Route::Leave,
-    }
+/// What decides how one frame's events are read.
+struct Keyboard {
+    mode: InputMode,
+    /// Modifiers held during the frame, for clipboard events, which carry none.
+    held: Modifiers,
+    /// Alt was held for the latest key; its text, if any, follows it.
+    alt: bool,
+    popup_open: bool,
+    /// On macOS, Option types characters and moves by words.
+    mac: bool,
 }
 
-fn key_bytes(key: Key, modifiers: Modifiers) -> Option<Vec<u8>> {
-    if modifiers.ctrl {
-        // Ctrl+A to Ctrl+Z are the bytes 1 to 26.
-        let name = key.name().as_bytes();
-        return match name {
-            [letter @ b'A'..=b'Z'] => Some(vec![letter - b'A' + 1]),
-            _ => None,
-        };
+impl Keyboard {
+    fn route(&mut self, event: &Event) -> Route {
+        let ctrl = self.held.ctrl && !self.held.mac_cmd;
+        match event {
+            Event::Text(text) if text.is_empty() => Route::Leave,
+            // Elsewhere Alt+letter reaches a shell as an escape character and the letter.
+            Event::Text(text) if self.alt && !self.mac => {
+                Route::Send(format!("\x1b{text}").into_bytes())
+            }
+            Event::Text(text) => Route::Send(text.clone().into_bytes()),
+            Event::Paste(text) => Route::Send(encode::paste_bytes(text, self.mode)),
+            // Windows and Linux report Ctrl+C and Ctrl+X only as clipboard events. With
+            // Shift, or from the menu, they still mean the clipboard.
+            Event::Copy if ctrl && !self.held.shift => Route::Send(vec![0x03]),
+            Event::Cut if ctrl && !self.held.shift => Route::Send(vec![0x18]),
+            Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } => {
+                self.alt = modifiers.alt;
+                let toggles_terminal = *key == Key::Backtick && modifiers.ctrl;
+                let closes_popup = self.popup_open && *key == Key::Escape;
+                // Shells do not use Command, so those shortcuts stay with Lumen.
+                if modifiers.mac_cmd || toggles_terminal || closes_popup {
+                    return Route::Leave;
+                }
+                encode::key_bytes(*key, *modifiers, self.mode, self.mac)
+                    .map_or(Route::Drop, Route::Send)
+            }
+            _ => Route::Leave,
+        }
     }
-    let bytes: &[u8] = match key {
-        Key::Enter => b"\r",
-        Key::Backspace => b"\x7f",
-        Key::Tab if modifiers.shift => b"\x1b[Z",
-        Key::Tab => b"\t",
-        Key::Escape => b"\x1b",
-        Key::ArrowUp => b"\x1b[A",
-        Key::ArrowDown => b"\x1b[B",
-        Key::ArrowRight => b"\x1b[C",
-        Key::ArrowLeft => b"\x1b[D",
-        Key::Home => b"\x1b[H",
-        Key::End => b"\x1b[F",
-        Key::Delete => b"\x1b[3~",
-        Key::PageUp => b"\x1b[5~",
-        Key::PageDown => b"\x1b[6~",
-        _ => return None,
-    };
-    Some(bytes.to_vec())
 }
 
 impl LumenApp {
@@ -117,11 +112,19 @@ impl LumenApp {
         // The Explorer keeps its own "active" flag, which would otherwise direct
         // Delete and Enter at the selected file once the terminal loses focus.
         self.view.explorer_focused = false;
-        if self.view.navigation.mode.is_some()
-            || ctx.memory(|memory| memory.top_modal_layer().is_some())
-        {
+        if self.keyboard_is_claimed(ctx) {
             return;
         }
+        let mode = match target {
+            TerminalTarget::Shell => self
+                .view
+                .terminal
+                .emulator
+                .as_ref()
+                .map(lumen_terminal_core::Terminal::input_mode),
+            TerminalTarget::Task(run) => self.view.task_runs.get(run).map(|run| run.input_mode()),
+        }
+        .unwrap_or_default();
         let popup_open = egui::Popup::is_any_open(ctx);
         let bytes = ctx.input_mut(|input| {
             // A quick tap can release Ctrl before the frame starts; the key's own
@@ -134,17 +137,22 @@ impl LumenApp {
                     _ => None,
                 })
                 .fold(input.modifiers, |held, modifiers| held | modifiers);
+            let mut keyboard = Keyboard {
+                mode,
+                held,
+                alt: input.modifiers.alt,
+                popup_open,
+                mac: cfg!(target_os = "macos"),
+            };
             let mut bytes = Vec::new();
-            input
-                .events
-                .retain(|event| match route(event, held, popup_open) {
-                    Route::Send(mut sent) => {
-                        bytes.append(&mut sent);
-                        false
-                    }
-                    Route::Drop => false,
-                    Route::Leave => true,
-                });
+            input.events.retain(|event| match keyboard.route(event) {
+                Route::Send(mut sent) => {
+                    bytes.append(&mut sent);
+                    false
+                }
+                Route::Drop => false,
+                Route::Leave => true,
+            });
             bytes
         });
         if bytes.is_empty() {

@@ -517,6 +517,8 @@ pub(crate) struct ViewState {
     pub(crate) explorer_clipboard: Option<ExplorerClipboard>,
     pub(crate) explorer_focused: bool,
     pub(crate) focus_editor: bool,
+    /// Focus the sidebar's current tab, for views without a field of their own.
+    pub(crate) focus_sidebar_tab: bool,
     pub(crate) navigation: NavigationView,
     pub(crate) pending_goto: Option<(crate::model::DocumentId, usize)>,
     pub(crate) pending_problem_selection:
@@ -699,6 +701,7 @@ impl Default for ViewState {
             explorer_clipboard: None,
             explorer_focused: false,
             focus_editor: false,
+            focus_sidebar_tab: false,
             navigation: NavigationView::default(),
             pending_goto: None,
             pending_problem_selection: None,
