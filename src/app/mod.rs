@@ -31,6 +31,7 @@ pub(crate) mod native_agents;
 pub(crate) mod navigation;
 pub(crate) mod notices;
 pub(crate) mod output;
+pub(crate) mod panel_focus;
 pub(crate) mod preview;
 pub(crate) mod reading;
 pub(crate) mod repo_extras;
@@ -46,6 +47,7 @@ pub(crate) mod task_graph;
 pub(crate) mod task_runs;
 mod tasks;
 pub(crate) mod terminal;
+pub(crate) mod terminal_keys;
 #[cfg(test)]
 mod tests;
 pub(crate) mod undo;

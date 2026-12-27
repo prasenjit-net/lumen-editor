@@ -81,6 +81,15 @@ impl Screen {
     }
 }
 
+/// What the running program asked of the keyboard.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct InputMode {
+    /// Arrow keys, Home and End use their application codes.
+    pub application_cursor: bool,
+    /// Pasted text is marked, so it is not taken for typing.
+    pub bracketed_paste: bool,
+}
+
 /// ANSI/VT parser and screen grid.
 pub struct Terminal {
     term: Term<ReplyQueue>,
@@ -130,6 +139,14 @@ impl Terminal {
             .lock()
             .map(|mut queue| queue.drain(..).collect::<String>().into_bytes())
             .unwrap_or_default()
+    }
+
+    pub fn input_mode(&self) -> InputMode {
+        let mode = self.term.mode();
+        InputMode {
+            application_cursor: mode.contains(term::TermMode::APP_CURSOR),
+            bracketed_paste: mode.contains(term::TermMode::BRACKETED_PASTE),
+        }
     }
 
     pub fn resize(&mut self, rows: usize, columns: usize) {
@@ -230,6 +247,17 @@ impl Dimensions for Size {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_program_can_switch_keyboard_modes_on_and_off() {
+        let mut terminal = Terminal::new(4, 20);
+        assert_eq!(terminal.input_mode(), crate::InputMode::default());
+        terminal.feed(b"\x1b[?1h\x1b[?2004h");
+        assert!(terminal.input_mode().application_cursor);
+        assert!(terminal.input_mode().bracketed_paste);
+        terminal.feed(b"\x1b[?1l\x1b[?2004l");
+        assert_eq!(terminal.input_mode(), crate::InputMode::default());
+    }
+
     #[test]
     fn bounded_history_keeps_only_the_newest_lines_and_text_exports_them() {
         let mut terminal = Terminal::with_history(4, 20, 10);

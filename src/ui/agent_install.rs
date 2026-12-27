@@ -25,6 +25,7 @@ pub(super) fn not_installed(
     ui: &mut egui::Ui,
     provider: ProviderId,
     program: &str,
+    focus: bool,
     colors: &theme::Palette,
     commands: &mut Vec<Command>,
 ) {
@@ -61,7 +62,11 @@ pub(super) fn not_installed(
         )
         .fill(colors.accent)
         .corner_radius(crate::ui::theme::CONTROL_RADIUS);
-        if ui.add(open).on_hover_text(install_url(provider)).clicked() {
+        let open = ui.add(open).on_hover_text(install_url(provider));
+        if focus {
+            open.request_focus();
+        }
+        if open.clicked() {
             commands.push(Command::AgentOpenInstallPage(provider));
         }
         ui.add_space(4.0);

@@ -3,6 +3,15 @@ use super::command::Command;
 use eframe::egui;
 impl LumenApp {
     pub(crate) fn handle_events(&mut self, ctx: &egui::Context) {
+        self.handle_panel_shortcuts(ctx);
+        // A focused terminal sees every other key first. What it leaves is Ctrl+` and,
+        // on macOS, the Command shortcuts, which no shell uses.
+        let terminal = self.focused_terminal(ctx);
+        if let Some(target) = terminal {
+            self.take_terminal_input(target, ctx);
+        }
+        let terminal_focused = terminal.is_some();
+        let shortcuts_blocked = terminal_focused && !cfg!(target_os = "macos");
         let editor_has_focus = self.editor.active().is_some_and(|document| {
             ctx.memory(|memory| memory.has_focus(super::editor_action::text_widget_id(document.id)))
         });
@@ -48,8 +57,6 @@ impl LumenApp {
                 self.execute(command, ctx);
             }
         }
-        let terminal_focused = (self.view.terminal.open || self.view.task_runs.panel_open)
-            && ctx.memory(|memory| memory.has_focus(egui::Id::new("terminal_canvas")));
         // VS Code uses Ctrl+` on every desktop platform. Keep it available
         // while the terminal owns focus so the same shortcut can also close it.
         let terminal = egui::KeyboardShortcut::new(egui::Modifiers::CTRL, egui::Key::Backtick);
@@ -60,18 +67,18 @@ impl LumenApp {
             egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
             egui::Key::U,
         );
-        if !terminal_focused && ctx.input_mut(|input| input.consume_shortcut(&output)) {
+        if !shortcuts_blocked && ctx.input_mut(|input| input.consume_shortcut(&output)) {
             self.execute(Command::ToggleOutput, ctx);
         }
         let agents = egui::KeyboardShortcut::new(
             egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
             egui::Key::A,
         );
-        if !terminal_focused && ctx.input_mut(|input| input.consume_shortcut(&agents)) {
+        if !shortcuts_blocked && ctx.input_mut(|input| input.consume_shortcut(&agents)) {
             self.execute(Command::ToggleAgentPanel, ctx);
         }
         let settings = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Comma);
-        if !terminal_focused && ctx.input_mut(|input| input.consume_shortcut(&settings)) {
+        if !shortcuts_blocked && ctx.input_mut(|input| input.consume_shortcut(&settings)) {
             self.execute(Command::Settings, ctx);
         }
         super::editor_action::validate_paste(&mut self.view, self.editor.active(), ctx);
@@ -105,12 +112,12 @@ impl LumenApp {
                 egui::Key::H
             },
         );
-        if !terminal_focused
+        if !shortcuts_blocked
             && !self.view.settings.open
             && ctx.input_mut(|input| input.consume_shortcut(&replace))
         {
             self.execute(Command::Replace, ctx);
-        } else if !terminal_focused
+        } else if !shortcuts_blocked
             && !self.view.settings.open
             && ctx.input_mut(|input| input.consume_shortcut(&find))
         {
@@ -227,7 +234,7 @@ impl LumenApp {
                 }
             }
         }
-        self.handle_tab_shortcuts(ctx, terminal_focused);
+        self.handle_tab_shortcuts(ctx, shortcuts_blocked);
         if !terminal_focused {
             self.route_platform_paste(ctx);
             self.start_clipboard_read(ctx);
@@ -238,8 +245,8 @@ impl LumenApp {
 
     /// Next/previous tab and Reopen Closed Tab. Previous is checked first because
     /// a Ctrl+Tab shortcut would otherwise also match when Shift is held.
-    fn handle_tab_shortcuts(&mut self, ctx: &egui::Context, terminal_focused: bool) {
-        if terminal_focused
+    fn handle_tab_shortcuts(&mut self, ctx: &egui::Context, blocked: bool) {
+        if blocked
             || self.view.navigation.mode.is_some()
             || self.view.pending_close.is_some()
             || self.view.task_prompt_open()
@@ -351,7 +358,12 @@ mod tests {
                     app.handle_events(ctx);
                     left |= ctx.input(|input| input.key_pressed(key));
                 });
-                assert_eq!(left, terminal_focused, "{key:?}");
+                assert!(!left, "{key:?} was used once, by one of the two");
+                // With no shell running, input for one is reported. Ctrl+. has no
+                // terminal code, so it is dropped rather than sent.
+                let reached = app.view.terminal.error.take().is_some();
+                let sent = terminal_focused && key != egui::Key::Period;
+                assert_eq!(reached, sent, "{key:?}");
             }
             assert_eq!(app.view.reading.focus.is_none(), terminal_focused);
             assert_eq!(app.view.navigation.mode.is_none(), terminal_focused);

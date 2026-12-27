@@ -124,6 +124,11 @@ look. Preserve existing functionality unless a task explicitly changes it.
   `theme::semibold()` rather than `.strong()`, which only changes color.
 - Changes lists a file once; its checkbox is the index, never a second selection.
   A failed Git command must not clear the commit message.
+- A focused terminal gets the keyboard first: `app/terminal_keys/` takes its input
+  at the start of the frame and removes it. Do not read keys for it while drawing, and
+  call `hold_focus()` after anything that may focus its canvas. Dialogs, the command
+  bar, Alt+1 to Alt+4 (`app/panel_focus.rs`), Ctrl+` and macOS Command shortcuts come
+  before it. Do not add more: every shortcut taken is one a shell program cannot have.
 - The bottom slot shows one view: open one through `show_*`, which calls
   `ViewState::close_bottom_views()`. Test output is parsed in
   `crates/task-core/src/cargo_test.rs` without I/O; extend its recorded fixtures

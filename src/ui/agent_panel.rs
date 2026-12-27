@@ -157,20 +157,31 @@ impl Workbench<'_> {
                 }
                 .show(ui_body, &mut commands);
                 let missing = self.view.agent_panel.missing(provider).map(str::to_owned);
+                // A floating panel is first drawn unseen and cannot take the keyboard.
+                let focus = !ui_body.is_sizing_pass() && self.view.agent_panel.take_focus_request();
+                if focus && mode == TabMode::Chat {
+                    // Without a message box its request must not wait: it would pull
+                    // the keyboard away from wherever it is when a chat starts.
+                    self.view.agent_panel.take_composer_focus();
+                    if missing.is_none() && current.is_some() {
+                        self.view.agent_panel.request_composer_focus();
+                    }
+                }
                 match mode {
                     TabMode::Chat if missing.is_some() => super::agent_install::not_installed(
                         ui_body,
                         provider,
                         missing.as_deref().unwrap_or_default(),
+                        focus,
                         &colors,
                         &mut commands,
                     ),
                     TabMode::Chat => match current {
                         Some(id) => self.chat_body(ui_body, id),
-                        None => start_chat(ui_body, provider, &colors, &mut commands),
+                        None => start_chat(ui_body, provider, focus, &colors, &mut commands),
                     },
                     TabMode::History => {
-                        self.history_list(ui_body, provider, &workspace, &mut commands)
+                        self.history_list(ui_body, provider, &workspace, focus, &mut commands)
                     }
                 }
                 ui.allocate_rect(rect, Sense::hover());
@@ -186,6 +197,7 @@ impl Workbench<'_> {
         ui: &mut egui::Ui,
         provider: ProviderId,
         workspace: &std::path::Path,
+        focus: bool,
         commands: &mut Vec<Command>,
     ) {
         let colors = theme::palette(ui.visuals());
@@ -200,14 +212,16 @@ impl Workbench<'_> {
                 commands.push(Command::AgentBackToChat(provider));
             }
         }
-        if ui
+        let back = ui
             .add(
                 egui::Button::new(RichText::new("Back to chat").size(theme::META_SIZE))
                     .frame(false),
             )
-            .on_hover_text("Return to the chat without choosing another session (Esc)")
-            .clicked()
-        {
+            .on_hover_text("Return to the chat without choosing another session (Esc)");
+        if focus {
+            back.request_focus();
+        }
+        if back.clicked() {
             commands.push(Command::AgentBackToChat(provider));
         }
         let Some(hub) = self.view.native_agents.as_ref() else {
@@ -262,7 +276,7 @@ impl Workbench<'_> {
             return;
         }
         let current = self.view.agent_panel.current(provider);
-        let mut focus_first = self.view.agent_panel.take_history_focus();
+        let mut focus_first = self.view.agent_panel.take_history_focus() || focus;
         let mut renaming = self.view.agent_panel.take_rename();
         let mut begin_rename: Option<(SessionId, String)> = None;
         let mut finish_rename = false;
@@ -498,6 +512,7 @@ fn history_search(ui: &mut egui::Ui, query: &mut String, colors: &theme::Palette
 fn start_chat(
     ui: &mut egui::Ui,
     provider: ProviderId,
+    focus: bool,
     colors: &theme::Palette,
     commands: &mut Vec<Command>,
 ) {
@@ -530,11 +545,13 @@ fn start_chat(
         )
         .fill(colors.accent)
         .corner_radius(crate::ui::theme::CONTROL_RADIUS);
-        if ui
+        let start = ui
             .add(button)
-            .on_hover_text(format!("New {} chat in this folder", provider.label()))
-            .clicked()
-        {
+            .on_hover_text(format!("New {} chat in this folder", provider.label()));
+        if focus {
+            start.request_focus();
+        }
+        if start.clicked() {
             commands.push(Command::NativeNewSession(provider));
         }
     });

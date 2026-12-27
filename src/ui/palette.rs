@@ -1,6 +1,8 @@
 //! The commands the command bar offers, and why one may be unavailable.
 use super::Workbench;
-use crate::app::{command::Command, settings::ThemeChoice, view_state::Activity};
+use crate::app::{
+    command::Command, panel_focus::Panel, settings::ThemeChoice, view_state::Activity,
+};
 use crate::icon;
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 use eframe::egui;
@@ -254,7 +256,9 @@ impl Workbench<'_> {
         {
             return Some("Open a folder first");
         }
-        if matches!(command, ToggleAgentPanel) && !self.view.settings.boolean("agent.enabled") {
+        if matches!(command, ToggleAgentPanel | FocusPanel(Panel::Agents))
+            && !self.view.settings.boolean("agent.enabled")
+        {
             return Some("Enable coding agents in Settings");
         }
         let capability = match command {
@@ -346,6 +350,7 @@ pub(super) fn command_shortcut(command: &Command) -> String {
         FormatDocument => return super::shortcut::explicit("Shift+Alt+F"),
         TriggerCompletion => return super::shortcut::explicit("Ctrl+Space"),
         ShowSignatureHelp => return super::shortcut::explicit("Ctrl+Shift+Space"),
+        FocusPanel(panel) => return super::shortcut::explicit(panel.shortcut()),
         ToggleTerminal => return super::shortcut::explicit("Ctrl+`"),
         _ => return String::new(),
     };
@@ -577,6 +582,22 @@ fn palette_commands() -> Vec<(String, Command)> {
         (
             format!("{}  View: Tasks", icon::CHECKLIST),
             Command::ActivateActivity(Activity::RunDebug),
+        ),
+        (
+            "View: Go to Sidebar".into(),
+            Command::FocusPanel(Panel::Sidebar),
+        ),
+        (
+            "View: Go to Editor".into(),
+            Command::FocusPanel(Panel::Editor),
+        ),
+        (
+            "View: Go to Terminal".into(),
+            Command::FocusPanel(Panel::Terminal),
+        ),
+        (
+            "View: Go to Agents".into(),
+            Command::FocusPanel(Panel::Agents),
         ),
         (
             format!("{}  View: Toggle Sidebar", icon::SIDEBAR_LEFT),
