@@ -46,6 +46,7 @@ pub(crate) mod task_graph;
 pub(crate) mod task_runs;
 mod tasks;
 pub(crate) mod terminal;
+pub(crate) mod terminal_keys;
 #[cfg(test)]
 mod tests;
 pub(crate) mod undo;

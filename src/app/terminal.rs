@@ -1,5 +1,6 @@
 //! Controller for the workspace-rooted integrated terminal.
 use super::LumenApp;
+use super::terminal_keys::canvas_id;
 use crate::services::shell::terminal_shell;
 use crate::services::terminal::{
     DEFAULT_COLUMNS, DEFAULT_ROWS, TerminalSession, default_working_directory,
@@ -10,11 +11,15 @@ impl LumenApp {
     pub(crate) fn toggle_terminal(&mut self, ctx: &egui::Context) {
         if self.view.terminal.open {
             self.view.terminal.open = false;
+            // Leaving by keyboard goes back to the text, not to nowhere.
+            if ctx.memory(|memory| memory.has_focus(canvas_id())) {
+                self.view.focus_editor = true;
+            }
             return;
         }
         self.view.close_bottom_views();
         self.view.terminal.open = true;
-        ctx.memory_mut(|memory| memory.request_focus(egui::Id::new("terminal_canvas")));
+        ctx.memory_mut(|memory| memory.request_focus(canvas_id()));
         if self.terminal_session.is_none() {
             self.start_terminal(ctx);
         }
